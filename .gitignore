@@ -6,6 +6,7 @@ preflight/preflight.env
 
 # preflight output (may reveal host details; share by pasting, not committing)
 preflight/*-report*.json
+preflight/php/php-report*.json
 preflight/packages-report.txt
 preflight/cron-probe*
 preflight/.preflight-venv/

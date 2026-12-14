@@ -64,6 +64,22 @@ set -a; . ./preflight.env; set +a
 
 Creates and drops one table `preflight_probe`. Writes `mysql-report.json`.
 
+## Step 4b: PHP (fallback backend)
+
+If Python turns out unsuitable, the backend will be PHP (Laravel). Check both the command-line
+PHP and the web PHP, because cPanel can run different versions for each:
+
+```sh
+set -a; . ./preflight.env; set +a
+php php/php_probe.php --hostgator-mail-host=mail.YOURDOMAIN.com
+```
+
+For the web version: edit `php/php_probe.php`, set `$PROBE_KEY` to a long random string,
+upload it to `public_html/ehm-probe/php_probe.php`, and open
+`https://YOURDOMAIN.com/ehm-probe/php_probe.php?key=YOUR_KEY&hg=mail.YOURDOMAIN.com`.
+Save the page text. Also note the PHP version selected in cPanel > **MultiPHP Manager** and
+whether newer versions are offered there.
+
 ## Step 5: Logins and end-to-end delivery (test mailboxes only)
 
 ```sh
@@ -136,6 +152,7 @@ Paste or attach:
 - `mysql-report.json`
 - output of `python3 cron_probe.py --summary` and `tail cron-probe-duration.log`
 - the JSON from the probe URL and the text from `cors-probe.html`
+- `php/php-report-*.json` and the text of the web PHP probe page; PHP versions in MultiPHP Manager
 - yes/no: does cPanel show *Setup Python App*? Did cPanel accept `*/1` in cron?
 - the server names and ports shown in Connect Devices
 
@@ -144,7 +161,7 @@ share them with me in the chat, not publicly.
 
 ## Step 9: Clean up
 
-Delete the cron jobs, `public_html/ehm-probe/`, the Python app, `cors-probe.html` on
+Delete the cron jobs, `public_html/ehm-probe/` (including `php_probe.php`), the Python app, `cors-probe.html` on
 Hostinger, `~/ehm-preflight/preflight.env`, and `.preflight-venv/`. Keep the test mailboxes:
 they will become the monitoring mailbox and a pilot account.
 
@@ -164,3 +181,6 @@ they will become the monitoring mailbox and a pilot account.
 | Cron minimum interval, overlap, TZ | | step 6 |
 | Max run time of a cron process | | step 6 |
 | Frontend→API CORS + cookie | | 7c |
+| PHP version CLI / web, MultiPHP options | | 4b |
+| PHP extensions, disabled functions, sodium, argon2 | | 4b |
+| PHP max_execution_time / memory_limit | | 4b |

@@ -3,7 +3,7 @@
 Multi-project platform that checks whether employee mailboxes can send and receive mail. It
 proves delivery end to end (the message must arrive, found by IMAP) and explains failures in
 plain English. It runs on existing shared hosting: React static build on Hostinger Business,
-Flask + MySQL + cron on HostGator Baby. No VPS, cloud, Docker or queue services.
+Flask (or Laravel if Python is not usable there) + MySQL + cron on HostGator Baby. No VPS, cloud, Docker or queue services.
 
 ## Status
 
@@ -22,6 +22,7 @@ preflight/                 hosting checks (standard library, Python 3.6+)
   check_mysql.py           MySQL version, InnoDB, unique keys, SKIP LOCKED, GET_LOCK
   cron_probe.py            cron interval, overlap and execution-time limit
   web_probe/               Passenger/CGI WSGI probe and frontend-to-API CORS/cookie page
+  php/php_probe.php        PHP fallback: version, extensions, limits, sodium, mail TLS
 docs/                      architecture and decisions
 deployment/                hosting guides
 ```

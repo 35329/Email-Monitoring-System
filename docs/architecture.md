@@ -82,13 +82,46 @@ The prompt's "every minute" processor is not possible. The plan instead:
 
 | If this fails | Fallback | Cost |
 |---|---|---|
-| R1 Passenger | Flask through **CGI** (`wsgiref.handlers.CGIHandler`, `probe.cgi` tests it). New process per request: slower (~0.3–1 s per request), fine for an admin dashboard with few users. | none |
-| R1 and CGI | Python cannot serve HTTP on this plan. **Stop and decide**: the user's rules forbid other infrastructure, so the options are a plan change at HostGator or moving the API to Hostinger if that plan runs Python. Not decided by me. | business decision |
+| R1 Passenger, or R5 packages | **PHP backend** (section 7). Decided by the user on 2026-12-14: use another framework if Python is not good on this host. | none |
+| R1 and PHP unusable too | No backend runtime on this plan. **Stop and decide**: plan change at HostGator, or the API on Hostinger. Not decided by me. | business decision |
 | R3 outbound SMTP/IMAP blocked | Outgoing and incoming tests cannot run from HostGator. **Stop and decide**: ask HostGator to open the ports, or run the monitoring CLI somewhere else allowed. Not decided by me. | business decision |
 | R5 wheels missing | Try another interpreter version from `/opt/alt`; then pure-Python options; never weaker crypto. | small |
 | SKIP LOCKED missing | `GET_LOCK` around claim `UPDATE ... WHERE status='QUEUED' AND id=...` | none |
 
-## 6. What the preflight does not cover
+## 6. Backend choice
+
+The user decided (2026-12-14): if Python is not a good fit on HostGator Baby, use another
+framework. Node.js is no alternative: "Setup Node.js App" depends on the same CloudLinux
+feature as "Setup Python App". PHP is what cPanel shared hosting is built for. Decision rule,
+applied to the preflight results:
+
+| Preflight result | Backend |
+|---|---|
+| Setup Python App works, packages install (fernet, argon2), Python 3.10+ | **Flask** on Passenger, as specified |
+| Anything else, and PHP 8.2+ with the required extensions | **Laravel** (PHP), see below |
+| PHP 8.1 only | Laravel 10 is out of support: ask HostGator for 8.2+ in MultiPHP Manager first |
+
+Flask through CGI is possible but not chosen: every request would start Python and load
+Flask and SQLAlchemy again (about a second per request), and it still needs the packages.
+
+**Laravel variant** (`preflight/php/php_probe.php` checks every item):
+
+- Laravel 12 on PHP 8.2+, deployed with `vendor/` built locally if Composer is missing on the
+  host. Web root points at `public/`; the rest of the app sits outside `public_html`.
+- SPA login: Laravel Sanctum cookie sessions with CSRF protection, which matches the
+  HttpOnly/SameSite/CSRF requirements and the `app.`/`api.` subdomain layout.
+- MySQL through Eloquent and migrations; the job queue is our own `monitoring_jobs` table
+  (same design as section 1), run by `php artisan` commands from cron.
+- SMTP and IMAP: small clients on `stream_socket_client` with verified TLS, written for this
+  product so every server reply (code, enhanced status, text) is captured for diagnostics.
+  Mail libraries hide those details. The `imap` PHP extension is not needed (it left the PHP
+  core in 8.4).
+- Credentials: libsodium XChaCha20-Poly1305 (authenticated), key outside the database and web
+  root. Passwords: `password_hash` with Argon2id, else bcrypt.
+- Everything else in this document (statuses, IMAP safety rules, diagnostics, cron design,
+  tenant isolation) is language-independent and stays the same.
+
+## 7. What the preflight does not cover
 
 - Whether the employees' real mail servers accept test mail from each other (checked later,
   with consent, on one pilot account).
