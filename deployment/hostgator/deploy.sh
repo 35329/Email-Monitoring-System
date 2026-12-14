@@ -61,7 +61,12 @@ fi
 ZIPFILE="${1:?usage: deploy.sh <ehm-backend-VERSION.zip> | --finish | --rollback}"
 [ -f "$ZIPFILE" ] || { echo "Not found: $ZIPFILE"; exit 1; }
 if [ -f "$BASE/SHA256SUMS" ] && command -v sha256sum >/dev/null; then
-  (cd "$(dirname "$ZIPFILE")" && grep " ./$(basename "$ZIPFILE")\$" "$BASE/SHA256SUMS" | sha256sum -c -) || { echo "Checksum mismatch: upload the file again."; exit 1; }
+  # Lines look like "<hash>  ./name" (or "<hash> *./name" when built on Windows).
+  expected="$(tr -d '\r' < "$BASE/SHA256SUMS" | grep -E "[ *]\./$(basename "$ZIPFILE")\$" | cut -d' ' -f1 || true)"
+  actual="$(sha256sum "$ZIPFILE" | cut -d' ' -f1)"
+  [ -n "$expected" ] || { echo "SHA256SUMS does not list $(basename "$ZIPFILE"): upload the SHA256SUMS from the same release."; exit 1; }
+  [ "$expected" = "$actual" ] || { echo "Checksum mismatch: the upload is incomplete or changed. Upload the zip again."; exit 1; }
+  echo "Checksum OK"
 fi
 
 rm -rf "$NEW"; mkdir -p "$NEW"
@@ -79,7 +84,7 @@ if [ ! -d "$LIVE" ]; then
     cat <<MSG
 
 First installation unpacked to $LIVE.
-Next (docs/deployment.md, part 3):
+Next (docs/deployment.md, section 4):
   1. nano $LIVE/.env          fill in every value marked CHANGE
   2. $PHP $LIVE/artisan key:generate --force
   3. $PHP $LIVE/artisan ehm:credential-key   paste into EHM_CREDENTIAL_KEY, and back it up
