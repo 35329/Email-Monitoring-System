@@ -116,6 +116,7 @@ const routes: [string, RegExp, Handler][] = [
     sessionStorage.setItem(SESSION_KEY, '1')
     return me()
   }],
+  ['POST', /^\/auth\/set-password$/, () => ({ message: 'Password set. You can sign in now.' })],
   ['POST', /^\/auth\/logout$/, () => (sessionStorage.removeItem(SESSION_KEY), undefined)],
 
   // dashboard
@@ -271,7 +272,7 @@ const routes: [string, RegExp, Handler][] = [
       })
     }
     const row = {
-      id: db.emailAccounts.length + 1, authentication_method: 'password', incoming_status: 'NOT_CONFIGURED', outgoing_status: 'NOT_CONFIGURED',
+      id: db.emailAccounts.length + 1, authentication_method: 'password', incoming_status: 'PENDING', outgoing_status: 'PENDING',
       overall_status: 'UNKNOWN', last_checked_at: null, last_successful_incoming_at: null, last_successful_outgoing_at: null, created_at: nowIso(),
     } as unknown as EmailAccount
     applyAccountInput(row, b)

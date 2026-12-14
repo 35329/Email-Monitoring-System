@@ -98,18 +98,24 @@ applied to the preflight results:
 | Preflight result | Backend |
 |---|---|
 | Setup Python App works, packages install (fernet, argon2), Python 3.10+ | **Flask** on Passenger, as specified |
-| Anything else, and PHP 8.2+ with the required extensions | **Laravel** (PHP), see below |
-| PHP 8.1 only | Laravel 10 is out of support: ask HostGator for 8.2+ in MultiPHP Manager first |
+| Anything else, and PHP 8.3+ with the required extensions | **Laravel** (PHP), see below |
+| PHP 8.2 or older only | Ask HostGator for 8.3+ in MultiPHP Manager first |
+
+**Decision (2026-12-14): the user chose Laravel** and asked to start building it before the
+preflight results. It lives in `backend/`. The preflight is still needed to confirm PHP 8.3+,
+the extensions, outbound ports 465/587/993 and the cron interval.
 
 Flask through CGI is possible but not chosen: every request would start Python and load
 Flask and SQLAlchemy again (about a second per request), and it still needs the packages.
 
 **Laravel variant** (`preflight/php/php_probe.php` checks every item):
 
-- Laravel 12 on PHP 8.2+, deployed with `vendor/` built locally if Composer is missing on the
-  host. Web root points at `public/`; the rest of the app sits outside `public_html`.
-- SPA login: Laravel Sanctum cookie sessions with CSRF protection, which matches the
-  HttpOnly/SameSite/CSRF requirements and the `app.`/`api.` subdomain layout.
+- Laravel 13 on PHP 8.3+ (Composer platform pinned to 8.3), deployed with `vendor/` built
+  locally if Composer is missing on the host. Web root points at `public/`; the rest of the
+  app sits outside `public_html`.
+- Login: Laravel's own session (database driver, encrypted payload, HttpOnly `SameSite=Lax`
+  cookie) plus a session-bound CSRF token in the `X-CSRF-Token` header. Sanctum is not needed:
+  there are no API tokens, only the dashboard's cookie session.
 - MySQL through Eloquent and migrations; the job queue is our own `monitoring_jobs` table
   (same design as section 1), run by `php artisan` commands from cron.
 - SMTP and IMAP: small clients on `stream_socket_client` with verified TLS, written for this
@@ -117,7 +123,8 @@ Flask and SQLAlchemy again (about a second per request), and it still needs the 
   Mail libraries hide those details. The `imap` PHP extension is not needed (it left the PHP
   core in 8.4).
 - Credentials: libsodium XChaCha20-Poly1305 (authenticated), key outside the database and web
-  root. Passwords: `password_hash` with Argon2id, else bcrypt.
+  root (`EHM_CREDENTIAL_KEY`), the column name bound as associated data. User passwords:
+  bcrypt through Laravel's hasher.
 - Everything else in this document (statuses, IMAP safety rules, diagnostics, cron design,
   tenant isolation) is language-independent and stays the same.
 

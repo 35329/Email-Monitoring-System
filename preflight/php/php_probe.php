@@ -53,10 +53,10 @@ function valid_host($h)
 // ------------------------------------------------------------------ interpreter
 
 $v = PHP_VERSION;
-if (version_compare($v, '8.2.0', '>=')) {
-    rec('php', 'version', 'PASS', "$v (Laravel 11/12 need 8.2+)");
-} elseif (version_compare($v, '8.1.0', '>=')) {
-    rec('php', 'version', 'WARN', "$v (8.2+ preferred; check MultiPHP Manager for newer)");
+if (version_compare($v, '8.3.0', '>=')) {
+    rec('php', 'version', 'PASS', "$v (the backend uses Laravel 13, which needs 8.3+)");
+} elseif (version_compare($v, '8.2.0', '>=')) {
+    rec('php', 'version', 'FAIL', "$v (Laravel 13 needs 8.3+: pick 8.3 or newer in cPanel > MultiPHP Manager)");
 } else {
     rec('php', 'version', 'FAIL', "$v (too old; check MultiPHP Manager for a newer version)");
 }

@@ -6,5 +6,9 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
-  server: { port: 5173 },
+  server: {
+    port: 5173,
+    // `npm run dev` talks to the local Laravel API (php artisan serve). Demo mode never calls it.
+    proxy: { '/api': { target: 'http://127.0.0.1:8000', changeOrigin: false } },
+  },
 })

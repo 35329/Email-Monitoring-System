@@ -8,6 +8,7 @@ import { RequireAuth } from '@/auth/auth'
 import { AppLayout } from '@/layouts/app-layout'
 import { EmptyState, LoadingState } from '@/components/page'
 import { LoginPage } from '@/pages/login'
+import { SetPasswordPage } from '@/pages/set-password'
 
 // Each page is its own chunk: the first load only fetches the shell and the current page.
 const OverviewPage = lazy(() => import('@/pages/overview').then((m) => ({ default: m.OverviewPage })))
@@ -42,7 +43,7 @@ const queryClient = new QueryClient({
 // A 401 anywhere means the session ended: go to the login page.
 queryClient.getQueryCache().subscribe((event) => {
   const err = event.query.state.error
-  if (event.type === 'updated' && err instanceof ApiError && err.status === 401 && window.location.pathname !== '/login') {
+  if (event.type === 'updated' && err instanceof ApiError && err.status === 401 && !['/login', '/set-password'].includes(window.location.pathname)) {
     window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)
   }
 })
@@ -68,6 +69,7 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/set-password" element={<SetPasswordPage />} />
             <Route
               element={
                 <RequireAuth>

@@ -57,7 +57,7 @@ async function ensureCsrf() {
   csrfToken = res.csrf_token
 }
 
-export async function request<T>(method: Method, path: string, options: RequestOptions = {}): Promise<T> {
+export async function request<T>(method: Method, path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   if (DEMO_MODE) {
     const { demoRequest } = await import('./demo/server')
     return demoRequest<T>(method, path, options)
@@ -94,7 +94,11 @@ export async function request<T>(method: Method, path: string, options: RequestO
   }
   if (!res.ok) {
     const body = (data as ApiErrorBody | null)?.error
-    if (res.status === 419 || body?.code === 'csrf_failed') csrfToken = null
+    if (res.status === 419 || body?.code === 'csrf_failed') {
+      csrfToken = null
+      // The session was renewed or expired: fetch a fresh token and try once more.
+      if (!retried && method !== 'GET') return request<T>(method, path, options, true)
+    }
     throw new ApiError(
       res.status,
       body?.code ?? `http_${res.status}`,

@@ -62,6 +62,7 @@ Super admin is a flag on the user, not a membership.
 |---|---|---|
 | `GET /auth/csrf` | anyone | starts a session if none |
 | `POST /auth/login` `{email,password}` | anyone | rate limited per IP and per email; → `MeResponse` |
+| `POST /auth/set-password` `{email,token,password,password_confirmation}` | anyone | from the invitation email; token single-use, 72 h; 422 `invalid_token` |
 | `POST /auth/logout` | user | destroys the session |
 | `GET /auth/me` | user | → `MeResponse` |
 | `GET/POST /organizations`, `GET/PUT/DELETE /organizations/{id}` | read: scoped; write: super admin | DELETE only without projects (409 `has_projects`) |
@@ -71,8 +72,8 @@ Super admin is a flag on the user, not a membership.
 | `GET /email-accounts/provider-presets` | user | Hostinger defaults; HostGator and custom have `null` hostnames |
 | `GET/POST /email-accounts`, `GET/PUT/DELETE /email-accounts/{id}` | write: project admin+ | filters `project_id`, `employee_id`, `provider`, `overall_status`, `is_active` |
 | `POST /email-accounts/{id}/activate` \| `/deactivate` | project admin+ | |
-| `POST /email-accounts/{id}/test-incoming` \| `/test-outgoing` \| `/test` | project admin+ | queues jobs → `TestQueued`; 409 `account_inactive`; 429 if one is already queued |
-| `POST /monitoring/run` `{project_id}` | project admin+ | queues a manual run for all active accounts; idempotent while one is queued/running |
+| `POST /email-accounts/{id}/test-incoming` \| `/test-outgoing` \| `/test` | project admin+ | queues jobs → `TestQueued` (202); 409 `account_inactive`; 429 `test_already_queued` |
+| `POST /monitoring/run` `{project_id}` | project admin+ | queues a manual run for all active accounts (202); while one is queued/running, returns it (200). 409 `no_active_accounts`, `already_queued` |
 | `GET /monitoring/runs`, `GET /monitoring/runs/{id}` | scoped | detail includes `results` |
 | `GET /monitoring/results`, `GET /monitoring/results/{id}` | scoped | filters `run_id`, `email_account_id`, `overall_status` |
 | `GET /monitoring/deliveries` | scoped | filters `email_account_id`, `direction`, `delivery_status`, `q` (test id) |
@@ -87,7 +88,7 @@ Super admin is a flag on the user, not a membership.
 | `GET/POST /users`, `GET/PUT/DELETE /users/{id}` | super admin; org admin for its org's projects | new users get an emailed set-password link (no password in the API) |
 | `GET/PUT /settings/monitoring` | read: user; write: super admin | `cron_interval_minutes` is read-only |
 | `GET/POST /settings/monitoring-mailboxes`, `PUT /settings/monitoring-mailboxes/{id}` | super admin | |
-| `POST /settings/monitoring-mailboxes/{id}/test` | super admin | connects and logs in over SMTP and IMAP; no message sent |
+| `POST /settings/monitoring-mailboxes/{id}/test` | super admin | connects and logs in over SMTP and IMAP; no message sent. Until the engine exists: 501 `not_available` |
 
 ## Status semantics (the backend owns them; the frontend only displays)
 

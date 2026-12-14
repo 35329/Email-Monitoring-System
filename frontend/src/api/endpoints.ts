@@ -41,6 +41,8 @@ export const auth = {
     setCsrfToken(res.csrf_token) // the session is renewed at login, so is the token
     return res.user
   },
+  setPassword: (input: { email: string; token: string; password: string; password_confirmation: string }) =>
+    request<{ message: string }>('POST', '/auth/set-password', { body: input }),
   async logout() {
     await request<void>('POST', '/auth/logout')
     setCsrfToken(null)
