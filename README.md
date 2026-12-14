@@ -7,10 +7,14 @@ Flask (or Laravel if Python is not usable there) + MySQL + cron on HostGator Bab
 
 ## Status
 
-**Phase 1: hosting compatibility.** Only the preflight toolkit exists. Application code starts
-once the preflight results confirm what the HostGator account supports.
+- **Phase 1, hosting compatibility:** preflight toolkit ready; waiting for the HostGator results.
+- **Frontend (Phase 7, started early):** React dashboard with every page, built against the API
+  contract and runnable on synthetic demo data (`cd frontend && npm run dev:demo`). Not yet
+  connected to a real backend.
+- **Backend:** not started. Flask or Laravel, decided by the preflight results.
 
 - Architecture and risks: [docs/architecture.md](docs/architecture.md)
+- API contract (frontend ↔ backend): [docs/api-contract.md](docs/api-contract.md)
 - How to run the checks: [deployment/compatibility/preflight-checks.md](deployment/compatibility/preflight-checks.md)
 
 ## Layout
@@ -23,7 +27,8 @@ preflight/                 hosting checks (standard library, Python 3.6+)
   cron_probe.py            cron interval, overlap and execution-time limit
   web_probe/               Passenger/CGI WSGI probe and frontend-to-API CORS/cookie page
   php/php_probe.php        PHP fallback: version, extensions, limits, sodium, mail TLS
-docs/                      architecture and decisions
+frontend/                  React dashboard (static build for Hostinger)
+docs/                      architecture, API contract
 deployment/                hosting guides
 ```
 

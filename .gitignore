@@ -21,3 +21,6 @@ venv/
 # node
 node_modules/
 dist/
+
+# frontend local env overrides
+.env.*.local
