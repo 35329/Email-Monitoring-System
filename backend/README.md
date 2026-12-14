@@ -115,6 +115,8 @@ problem.
 - Mail goes through Laravel's mailer (`MAIL_*` in `.env`), at most `EHM_MAX_EMAILS_PER_PASS`
   emails per pass. A failed send is logged as FAILED. The SMTP login name is masked in the log.
 
-## Not built yet
+## Deployment
 
-- HostGator deployment: `api.` subdomain document root on `public/`, `.env`, the cron entry.
+See [docs/deployment.md](../docs/deployment.md). Run `php artisan ehm:doctor` on the server
+after every deployment: it checks PHP, keys, database, https and cookie layout, mail, the
+monitoring mailbox and whether cron is running.
