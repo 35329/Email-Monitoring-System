@@ -11,7 +11,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Puts tests in the MySQL work queue. The cron worker (next phase) claims and runs them.
+ * Puts tests in the MySQL work queue. The cron worker (App\\Monitoring\\Worker) claims and runs them.
  * Duplicate protection is in the schema: one active job per account, one active project-wide
  * run per project (unique "active_*" columns), so double clicks and races cannot pile up work.
  */
@@ -43,9 +43,9 @@ final class TestQueue
     }
 
     /** @return array{run: MonitoringRun, job_ids: int[], skipped: int, existing: bool} */
-    public static function project(Project $project): array
+    public static function project(Project $project, string $runType = 'manual'): array
     {
-        return DB::transaction(function () use ($project) {
+        return DB::transaction(function () use ($project, $runType) {
             $existing = MonitoringRun::where('active_project_id', $project->id)->lockForUpdate()->first();
             if ($existing) {
                 $ids = MonitoringJob::where('run_id', $existing->id)->pluck('id')->all();
@@ -57,7 +57,7 @@ final class TestQueue
                 throw ApiException::conflict('no_active_accounts', 'This project has no active email accounts to test.');
             }
             $run = MonitoringRun::create([
-                'project_id' => $project->id, 'run_type' => 'manual', 'status' => 'QUEUED',
+                'project_id' => $project->id, 'run_type' => $runType, 'status' => 'QUEUED',
                 'active_project_id' => $project->id,
             ]);
             $jobIds = [];

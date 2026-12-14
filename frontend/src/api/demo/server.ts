@@ -334,7 +334,7 @@ const routes: [string, RegExp, Handler][] = [
     box.updated_at = nowIso()
     return box
   }],
-  ['POST', /^\/settings\/monitoring-mailboxes\/(\d+)\/test$/, (m) => Object.assign(find(db.mailboxes, m[1]), { status: 'OK', last_checked_at: nowIso() })],
+  ['POST', /^\/settings\/monitoring-mailboxes\/(\d+)\/test$/, (m) => Object.assign(find(db.mailboxes, m[1]), { status: 'OK', last_checked_at: nowIso(), last_error: null })],
 ]
 
 function dailyReports(date: string, p: Params): DailyReport[] {

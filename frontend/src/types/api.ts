@@ -419,6 +419,7 @@ export interface MonitoringMailbox {
   imap: ServerSettings
   status: 'OK' | 'FAILING' | 'UNTESTED'
   last_checked_at: IsoDateTime | null
+  last_error: string | null // plain-language reason of the last failed check; never credentials
   updated_at: IsoDateTime
 }
 

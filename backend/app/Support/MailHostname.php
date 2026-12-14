@@ -14,6 +14,16 @@ final class MailHostname implements ValidationRule
 {
     private const BLOCKED_SUFFIXES = ['localhost', 'local', 'internal', 'intranet', 'lan', 'home', 'corp', 'arpa', 'test', 'invalid', 'example'];
 
+    public static function valid(mixed $value): bool
+    {
+        $ok = true;
+        (new self)->validate('host', $value, function () use (&$ok) {
+            $ok = false;
+        });
+
+        return $ok;
+    }
+
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         $message = 'Enter a server name such as mail.example.com (no http://, no port).';

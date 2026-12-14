@@ -12,10 +12,15 @@ Laravel (PHP) + MySQL + cron on HostGator Baby. No VPS, cloud, Docker or queue s
   (`npm run dev`), or on synthetic demo data (`npm run dev:demo`).
 - **Backend (Laravel 13, `backend/`):** database schema, sign-in with CSRF, roles and
   per-project visibility, all management APIs, dashboards, daily reports and CSV export,
-  encrypted mailbox passwords, test queueing. 63 automated tests.
-- **Not built yet:** the monitoring engine (SMTP/IMAP clients, the cron worker that runs
-  queued tests, the diagnostics rules), notifications, and the HostGator deployment. Until the
-  engine exists, queued tests stay queued and no results appear.
+  encrypted mailbox passwords, test queueing.
+- **Monitoring engine:**
+  - its own SMTP and IMAP clients, with verified TLS and an SSRF guard;
+  - the cron worker `php artisan ehm:tick`, which proves delivery by IMAP search;
+  - deterministic diagnostics, daily scheduling and history retention.
+
+  140 automated tests run against an in-memory mail world (no network). TLS was checked live
+  against Hostinger and Gmail servers, without logging in.
+- **Not built yet:** notifications (alert and daily report emails) and the HostGator deployment.
 
 - Architecture and risks: [docs/architecture.md](docs/architecture.md)
 - API contract (frontend ↔ backend): [docs/api-contract.md](docs/api-contract.md)

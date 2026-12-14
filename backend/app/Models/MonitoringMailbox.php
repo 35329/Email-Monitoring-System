@@ -13,7 +13,7 @@ class MonitoringMailbox extends Model
         'project_id', 'email_address',
         'smtp_hostname', 'smtp_port', 'smtp_encryption', 'smtp_username', 'smtp_password_enc',
         'imap_hostname', 'imap_port', 'imap_encryption', 'imap_username', 'imap_password_enc',
-        'status', 'last_checked_at',
+        'status', 'last_checked_at', 'last_error',
     ];
 
     protected $hidden = ['smtp_password_enc', 'imap_password_enc'];

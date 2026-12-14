@@ -131,6 +131,7 @@ final class Present
             'imap' => self::server($m, 'imap'),
             'status' => $m->status,
             'last_checked_at' => Fmt::iso($m->last_checked_at),
+            'last_error' => $m->last_error,
             'updated_at' => Fmt::iso($m->updated_at),
         ];
     }

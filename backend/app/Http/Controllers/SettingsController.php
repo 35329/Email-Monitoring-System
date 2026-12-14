@@ -6,6 +6,10 @@ use App\Http\Present;
 use App\Http\ServerSettings;
 use App\Models\AppSetting;
 use App\Models\MonitoringMailbox;
+use App\Monitoring\Credentials;
+use App\Monitoring\Diagnoser;
+use App\Monitoring\MailboxProbe;
+use App\Monitoring\Transport\MailTransport;
 use App\Support\Access;
 use App\Support\ApiException;
 use App\Support\Audit;
@@ -86,6 +90,7 @@ class SettingsController
         ServerSettings::apply($mailbox, $data, 'monitoring_mailbox', app(CredentialCipher::class));
         if ($mailbox->isDirty()) {
             $mailbox->status = 'UNTESTED'; // new settings have not been checked yet
+            $mailbox->last_error = null;
         }
         $mailbox->save();
 
@@ -119,12 +124,16 @@ class SettingsController
         return Present::mailbox($mailbox);
     }
 
-    public function testMailbox(Request $request, int $id): JsonResponse
+    public function testMailbox(Request $request, int $id): array
     {
         Access::of($request->user())->requireSuper();
-        MonitoringMailbox::findOrFail($id);
+        $mailbox = MonitoringMailbox::findOrFail($id);
 
-        // Honest placeholder: the SMTP/IMAP clients arrive with the monitoring engine.
-        throw new ApiException(501, 'not_available', 'Connection tests are not available yet: the monitoring engine is the next build phase.');
+        // SMTP and IMAP login only: nothing is sent and no message is read.
+        $failure = MailboxProbe::check(app(MailTransport::class), app(Credentials::class), app(Diagnoser::class),
+            $mailbox, (int) self::monitoringSettings()['connection_timeout_s']);
+        Audit::log($request, 'monitoring_mailbox.tested', $mailbox, ['ok' => $failure === null]);
+
+        return Present::mailbox($mailbox->refresh());
     }
 }

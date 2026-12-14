@@ -427,7 +427,7 @@ export const mailboxes: MonitoringMailbox[] = [
     id: 1, project_id: null, email_address: monitorAddress,
     smtp: server('smtp.monitoring.example', 465, 'ssl', monitorAddress),
     imap: server('imap.monitoring.example', 993, 'ssl', monitorAddress),
-    status: 'OK', last_checked_at: iso(now - 6 * 3_600_000), updated_at: iso(now - 30 * DAY),
+    status: 'OK', last_checked_at: iso(now - 6 * 3_600_000), last_error: null, updated_at: iso(now - 30 * DAY),
   },
 ]
 

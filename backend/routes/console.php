@@ -1,9 +1,23 @@
 <?php
 
 use App\Models\User;
+use App\Monitoring\Credentials;
+use App\Monitoring\Diagnoser;
+use App\Monitoring\Imap\ImapClient;
+use App\Monitoring\MailFailure;
+use App\Monitoring\Net\Connector;
+use App\Monitoring\Net\Endpoint;
+use App\Monitoring\Net\Resolver;
+use App\Monitoring\Smtp\SmtpClient;
+use App\Monitoring\Tick;
+use App\Monitoring\Transport\MailTransport;
+use App\Monitoring\Worker;
 use App\Support\CredentialCipher;
+use App\Support\MailHostname;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
 // Prints a new credential key. It is not written anywhere: put it in .env yourself and back it
@@ -44,3 +58,64 @@ Artisan::command('ehm:create-admin {email} {--name=Administrator}', function (st
 
     return 0;
 })->purpose('Create a super admin account');
+
+// The cron entry point. Run every 15 minutes (or whatever the host allows):
+//   php /path/to/backend/artisan ehm:tick
+// A MySQL lock keeps two passes from running at the same time if one runs long.
+Artisan::command('ehm:tick {--seconds= : Time budget for this pass}', function () {
+    $budget = (int) ($this->option('seconds') ?: config('ehm.engine.pass_seconds'));
+    $budget = max(30, min($budget, 3600));
+    @set_time_limit($budget + 120);
+    $locked = (int) (DB::selectOne("SELECT GET_LOCK('ehm-tick', 0) AS l")->l ?? 0);
+    if ($locked !== 1) {
+        $this->line('Another pass is still running; nothing to do.');
+
+        return 0;
+    }
+    try {
+        $worker = new Worker(app(MailTransport::class), app(Credentials::class), app(Diagnoser::class),
+            pollSeconds: (int) config('ehm.engine.poll_seconds'));
+        $stats = (new Tick($worker))->run($budget);
+        $this->line(collect($stats)->map(fn ($v, $k) => "{$k}={$v}")->implode(' '));
+        Log::info('ehm:tick finished', $stats);
+    } finally {
+        DB::selectOne("SELECT RELEASE_LOCK('ehm-tick')");
+    }
+
+    return 0;
+})->purpose('Run one monitoring pass (schedule, send, check, record)');
+
+// Connects to a mail server and reads its greeting and capabilities. No login, nothing sent.
+// Useful to check TLS and firewalls from the hosting account:  php artisan ehm:probe-server smtp.hostinger.com 465
+Artisan::command('ehm:probe-server {host} {port}', function (string $host, string $port) {
+    $port = (int) $port;
+    $encryption = config('ehm.allowed_ports.smtp')[$port] ?? config('ehm.allowed_ports.imap')[$port] ?? null;
+    if ($encryption === null || ! MailHostname::valid($host)) {
+        $this->error('Use a public mail host name and port 465, 587 or 993.');
+
+        return 1;
+    }
+    $connector = new Connector(new Resolver, config('ehm.engine.ca_file'));
+    $endpoint = new Endpoint($host, $port, $encryption, '', null, 20);
+    try {
+        if ($port === 993) {
+            $client = new ImapClient($connector);
+            $client->open($endpoint);
+            $tls = $client->tlsInfo();
+            $client->logout();
+        } else {
+            $client = new SmtpClient($connector, (string) config('ehm.engine.helo_name'));
+            $client->open($endpoint);
+            $tls = $client->tlsInfo();
+            $client->quit();
+        }
+        $this->info("OK {$host}:{$port} ({$encryption}), {$tls}, certificate verified.");
+
+        return 0;
+    } catch (MailFailure $e) {
+        $f = $e->failure;
+        $this->error("FAILED {$host}:{$port} at {$f->stage}: {$f->kind}".($f->response ? " - {$f->response}" : ''));
+
+        return 1;
+    }
+})->purpose('Check that a mail server is reachable with verified TLS (no login)');

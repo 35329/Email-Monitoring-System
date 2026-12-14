@@ -88,7 +88,7 @@ Super admin is a flag on the user, not a membership.
 | `GET/POST /users`, `GET/PUT/DELETE /users/{id}` | super admin; org admin for its org's projects | new users get an emailed set-password link (no password in the API) |
 | `GET/PUT /settings/monitoring` | read: user; write: super admin | `cron_interval_minutes` is read-only |
 | `GET/POST /settings/monitoring-mailboxes`, `PUT /settings/monitoring-mailboxes/{id}` | super admin | |
-| `POST /settings/monitoring-mailboxes/{id}/test` | super admin | connects and logs in over SMTP and IMAP; no message sent. Until the engine exists: 501 `not_available` |
+| `POST /settings/monitoring-mailboxes/{id}/test` | super admin | connects and logs in over SMTP and IMAP; no message sent, nothing read. Returns the mailbox with `status` OK/FAILING and `last_error` (plain-language reason, never credentials) |
 
 ## Status semantics (the backend owns them; the frontend only displays)
 

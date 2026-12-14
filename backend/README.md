@@ -45,19 +45,54 @@ or IMAP connection and send no email (the array mail driver).
   projects is a 404.
 - **SSRF guard:** mail servers must be public host names (no IPs, `localhost` or internal
   suffixes). Ports are limited to SMTP 465 (SSL/TLS), SMTP 587 (STARTTLS) and IMAP 993
-  (SSL/TLS). There is no plaintext option. The engine will also check, at connect time, that
-  the name resolves only to public addresses.
+  (SSL/TLS). There is no plaintext option. At connect time the engine checks that the name
+  resolves only to public addresses and connects to the address it checked.
+- **TLS** is always verified (certificate chain and host name, TLS 1.2+). Port 587 must offer
+  STARTTLS or the test fails; there is never a plaintext fallback.
 - **Users** are invited by email with a single-use set-password link (72 h). The API never
   accepts or returns their passwords. Super admins are created only with `ehm:create-admin`.
 
+## Monitoring engine
+
+One cron entry runs everything. On HostGator (15-minute minimum):
+
+```
+*/15 * * * * /usr/local/bin/php /home/USER/ehm/backend/artisan ehm:tick >> /home/USER/ehm/backend/storage/logs/cron.log 2>&1
+```
+
+Each pass (at most `EHM_PASS_SECONDS`, default 600) does the following:
+
+1. **Schedules** a daily run for projects that are due.
+2. **Logs in to the monitoring mailbox** (SMTP and IMAP). If that fails, results are
+   INCONCLUSIVE, never blamed on employees.
+3. **Sends** the test messages:
+   - outgoing: the employee's SMTP sends to the monitoring mailbox;
+   - incoming: the monitoring mailbox sends to the employee.
+4. **Checks by IMAP** every 20 s until each message is found or its delivery timeout passes.
+   Checks still open continue in the next pass. SMTP "250 accepted" alone is never a PASS.
+5. **Records** one result per account, plus a diagnostic for every problem (`App\Monitoring\Diagnoser`,
+   a fixed rule table).
+6. **Removes old history** once a day.
+
+A MySQL `GET_LOCK` stops two passes from overlapping. A temporary failure (4xx, timeout) is
+retried after 5 minutes, up to `max_retries`. A wrong password is never retried.
+
+**Employee mailboxes are never changed.**
+- They are opened with IMAP `EXAMINE` (read-only, so nothing is marked as read).
+- They are searched on the server for the test ID, and only the arrival time of a match is
+  fetched.
+- No message body is downloaded and nothing is deleted.
+- Spam/junk folders are searched too. A test found there passes with a note.
+- Test messages and bounce reports are deleted only from the platform's own monitoring mailbox.
+
+Useful commands:
+
+```
+php artisan ehm:tick --seconds=60           # one short pass by hand
+php artisan ehm:probe-server smtp.hostinger.com 465   # reachability + verified TLS, no login
+```
+
 ## Not built yet
 
-- The monitoring engine:
-  - the SMTP/IMAP clients;
-  - the cron worker that claims `monitoring_jobs`;
-  - test messages, IMAP search and cleanup;
-  - the diagnostics rules.
-
-  Until then, queued tests stay `QUEUED`, and `POST /settings/monitoring-mailboxes/{id}/test` answers 501.
 - Notifications (alert emails with incident deduplication, the daily report email).
 - HostGator deployment: `api.` subdomain document root on `public/`, `.env`, the cron entry.

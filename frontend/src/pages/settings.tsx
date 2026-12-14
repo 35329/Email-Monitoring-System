@@ -167,7 +167,7 @@ function MailboxCard({ box, editable }: { box: MonitoringMailbox; editable: bool
     mutationFn: () => settings.testMailbox(box.id),
     onSuccess: (b) => {
       if (b.status === 'OK') toast.success('Monitoring mailbox works', { description: 'SMTP and IMAP login succeeded.' })
-      else toast.error('Monitoring mailbox test failed', { description: 'See Diagnostics for details.' })
+      else toast.error('Monitoring mailbox test failed', { description: b.last_error ?? 'SMTP or IMAP login failed.' })
       qc.invalidateQueries({ queryKey: ['settings', 'mailboxes'] })
     },
     onError: (err) => toast.error(errorMessage(err)),
@@ -181,6 +181,9 @@ function MailboxCard({ box, editable }: { box: MonitoringMailbox; editable: bool
         </div>
         <StatusBadge status={box.status} />
       </div>
+      {box.status === 'FAILING' && box.last_error && (
+        <p className="mt-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{box.last_error}</p>
+      )}
       <dl className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field label="SMTP">
           {box.smtp.hostname}:{box.smtp.port} ({box.smtp.encryption === 'ssl' ? 'SSL/TLS' : 'STARTTLS'})

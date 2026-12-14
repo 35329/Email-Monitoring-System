@@ -58,6 +58,9 @@ return [
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,
+            // Store and compare every timestamp in UTC, whatever the host's MySQL time zone is
+            // (HostGator servers run on US time). DB defaults like CURRENT_TIMESTAMP depend on it.
+            'timezone' => '+00:00',
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
