@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email Health Monitor: frontend-to-API probe</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; }
+  input { width: 100%; padding: .5rem; font: inherit; box-sizing: border-box; }
+  button { margin-top: .75rem; padding: .5rem 1rem; font: inherit; background: #1d4ed8; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+  pre { background: #f3f4f6; padding: 1rem; border-radius: 6px; white-space: pre-wrap; }
+  .pass { color: #047857; } .fail { color: #b91c1c; }
+</style>
+</head>
+<body>
+<h1>Frontend-to-API probe</h1>
+<p>Upload this file to the Hostinger site (for example <code>public_html/cors-probe.html</code>),
+open it over HTTPS, and enter the URL of the probe on HostGator. It checks HTTPS, CORS and
+whether a session cookie survives the cross-origin round trip. Delete it afterwards.</p>
+<label for="api">Probe URL on HostGator</label>
+<input id="api" placeholder="https://api.example.com/ehm-probe">
+<button id="run" type="button">Run checks</button>
+<pre id="out" aria-live="polite">Not run yet.</pre>
+<script>
+const out = document.getElementById('out');
+function log(ok, text) { out.innerHTML += `<span class="${ok ? 'pass' : 'fail'}">${ok ? 'PASS' : 'FAIL'}</span> ${text.replace(/</g, '&lt;')}\n`; }
+document.getElementById('run').addEventListener('click', async () => {
+  const base = document.getElementById('api').value.trim().replace(/\/$/, '');
+  out.textContent = `Page origin: ${location.origin}\nAPI: ${base}\n\n`;
+  if (!base.startsWith('https://')) { log(false, 'API URL must be https://'); return; }
+  try {
+    const r = await fetch(base + '/', { credentials: 'include' });
+    const j = await r.json();
+    log(true, `GET / reachable: Python ${j.python}, ${j.gateway}, server ${j.server_software}`);
+    log(j.origin_allowed, `CORS origin allowed (set PROBE_ALLOWED_ORIGIN to ${location.origin})`);
+    log(true, `process uptime ${j.process_uptime_s}s, requests in process ${j.requests_in_this_process} (CGI = always 1)`);
+  } catch (e) { log(false, `GET / blocked: ${e} (CORS not allowed, TLS error, or wrong URL)`); return; }
+  try {
+    await fetch(base + '/cookie', { method: 'POST', credentials: 'include' });
+    const r = await fetch(base + '/cookie', { credentials: 'include' });
+    const j = await r.json();
+    log(j.cookie_returned, j.cookie_returned
+      ? 'session cookie returned: SameSite=Lax cookies work (same-site domains)'
+      : 'session cookie NOT returned: frontend and API are on different sites, use subdomains of one domain');
+  } catch (e) { log(false, `cookie test failed: ${e}`); }
+});
+</script>
+</body>
+</html>

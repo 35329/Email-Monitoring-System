@@ -1,0 +1,11 @@
+# Candidate backend dependencies, unpinned so pip reports the newest version this host can
+# install. Final pins go into backend/requirements.txt after the preflight results.
+flask
+sqlalchemy>=2.0
+alembic
+pymysql
+cryptography
+argon2-cffi
+pydantic>=2
+email-validator
+dnspython

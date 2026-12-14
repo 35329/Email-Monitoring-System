@@ -1,0 +1,12 @@
+# Rename to .htaccess in the CGI probe folder (CGI fallback only, not for Passenger).
+Options +ExecCGI
+AddHandler cgi-script .cgi
+DirectoryIndex probe.cgi
+
+# Route /cookie and other paths to the probe script.
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^(.*)$ probe.cgi/$1 [L]
+
+# Allowed frontend origin for the CORS test. CGI scripts get it from the environment:
+SetEnv PROBE_ALLOWED_ORIGIN https://app.example.com
