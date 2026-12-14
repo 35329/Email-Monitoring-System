@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\SettingsController;
+use App\Models\AppSetting;
 use App\Models\DeliveryEvent;
 use App\Models\Diagnostic;
 use App\Models\EmailAccount;
@@ -13,6 +15,7 @@ use App\Models\Project;
 use App\Monitoring\Credentials;
 use App\Monitoring\Diagnoser;
 use App\Monitoring\Failure;
+use App\Monitoring\Helpers;
 use App\Monitoring\TestQueue;
 use App\Monitoring\Tick;
 use App\Monitoring\Transport\MailTransport;
@@ -267,5 +270,77 @@ class MonitoringEngineTest extends TestCase
             ->assertOk()->assertJsonPath('status', 'FAILING');
         $this->assertStringContainsString('rejected', $response->json('last_error'));
         $this->assertStringNotContainsString('synthetic', $response->getContent());
+    }
+
+    public function test_one_pass_works_through_many_batches(): void
+    {
+        AppSetting::updateOrCreate(['key' => 'monitoring'], ['value' => ['batch_size' => 4] + SettingsController::DEFAULTS]);
+        $accounts = collect(range(1, 10))->map(fn () => $this->account($this->project));
+        TestQueue::project($this->project);
+        $stats = $this->worker()->pass(600);
+
+        $this->assertSame(10, $stats['claimed']);
+        $this->assertSame(10, MonitoringResult::where('overall_status', 'HEALTHY')->count());
+        $this->assertSame('COMPLETED', MonitoringRun::firstOrFail()->status);
+        $this->assertSame(20, DeliveryEvent::count(), 'each account tested exactly once per direction');
+    }
+
+    public function test_two_claimers_never_get_the_same_job(): void
+    {
+        foreach (range(1, 6) as $_) {
+            $this->account($this->project);
+        }
+        TestQueue::project($this->project);
+        $claim = (new \ReflectionClass(Worker::class))->getMethod('claim');
+        $a = $claim->invoke($this->worker(), 4);
+        $b = $claim->invoke($this->worker(), 4);
+
+        $this->assertCount(4, $a);
+        $this->assertCount(2, $b);
+        $this->assertSame([], array_intersect(array_map(fn ($j) => $j->id, $a), array_map(fn ($j) => $j->id, $b)));
+        $this->assertSame(6, MonitoringJob::where('status', 'RUNNING')->count());
+    }
+
+    public function test_helper_count_follows_settings_and_queue_size(): void
+    {
+        foreach (range(1, 9) as $_) {
+            $this->account($this->project);
+        }
+        TestQueue::project($this->project);
+        $set = fn (int $connections, int $batch) => AppSetting::updateOrCreate(['key' => 'monitoring'],
+            ['value' => ['max_concurrent_connections' => $connections, 'batch_size' => $batch] + SettingsController::DEFAULTS]);
+
+        $set(1, 2);
+        $this->assertSame(0, Helpers::wanted(), 'one connection: no helpers');
+        $set(3, 2);
+        $this->assertSame(2, Helpers::wanted());
+        $set(3, 25);
+        $this->assertSame(0, Helpers::wanted(), 'one batch of work: no helpers needed');
+    }
+
+    public function test_send_only_helper_sends_but_leaves_checking_to_the_main_pass(): void
+    {
+        $account = $this->account($this->project);
+        TestQueue::account($account, 'full');
+        $stats = $this->worker()->sendOnly(60);
+
+        $this->assertSame(1, $stats['claimed']);
+        $this->assertSame('AWAITING', MonitoringJob::firstOrFail()->status);
+        $this->assertSame(2, DeliveryEvent::where('delivery_status', 'DELIVERY_PENDING')->count());
+
+        $this->worker()->pass(60);
+        $this->assertSame('HEALTHY', MonitoringResult::firstOrFail()->overall_status);
+    }
+
+    public function test_jobs_of_a_crashed_helper_are_queued_again_at_the_end_of_the_pass(): void
+    {
+        $account = $this->account($this->project);
+        TestQueue::account($account, 'full');
+        MonitoringJob::query()->update(['status' => 'RUNNING', 'locked_at' => now(), 'locked_by' => 'host:999']);
+
+        $this->assertSame(0, $this->worker()->releaseOrphans(['host:111']), 'other owners are left alone');
+        $this->assertSame(1, $this->worker()->releaseOrphans(['host:999']));
+        $job = MonitoringJob::firstOrFail();
+        $this->assertSame(['QUEUED', null, 1], [$job->status, $job->locked_by, $job->attempts]);
     }
 }

@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import {
   Activity,
@@ -7,9 +7,11 @@ import {
   Building2,
   FolderKanban,
   LayoutDashboard,
+  KeyRound,
   LogOut,
   Mail,
   MailCheck,
+  ScrollText,
   Settings,
   Stethoscope,
   UserCog,
@@ -45,13 +47,14 @@ import { Separator } from '@/components/ui/separator'
 import { useAuth } from '@/auth/auth'
 import { DEMO_MODE } from '@/api/client'
 import { LoadingState } from '@/components/page'
+import { ChangePasswordDialog } from '@/components/change-password-dialog'
 
 interface NavItem {
   to: string
   label: string
   icon: typeof Activity
   end?: boolean
-  permission?: 'manage_users'
+  permission?: 'manage_users' | 'manage_settings'
 }
 
 const NAV: { label: string; items: NavItem[] }[] = [
@@ -79,6 +82,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
     label: 'Administration',
     items: [
       { to: '/users', label: 'User management', icon: UserCog, permission: 'manage_users' },
+      { to: '/audit-log', label: 'Audit log', icon: ScrollText, permission: 'manage_settings' },
       { to: '/settings', label: 'Settings', icon: Settings },
     ],
   },
@@ -94,6 +98,7 @@ function initials(name: string) {
 
 export function AppLayout() {
   const { user, can, signOut } = useAuth()
+  const [changingPassword, setChangingPassword] = useState(false)
   const location = useLocation()
 
   return (
@@ -173,11 +178,15 @@ export function AppLayout() {
                 </DropdownMenuLabel>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setChangingPassword(true)}>
+                <KeyRound /> Change password
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => void signOut()}>
                 <LogOut /> Sign out
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <ChangePasswordDialog open={changingPassword} onOpenChange={setChangingPassword} email={user.email} />
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
           <Suspense fallback={<LoadingState rows={6} />}>

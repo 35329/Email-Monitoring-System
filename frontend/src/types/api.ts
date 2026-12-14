@@ -442,3 +442,16 @@ export interface MonitoringSettings {
   cron_interval_minutes: number // read-only: what the host allows (from preflight)
   last_cron_run_at: IsoDateTime | null // read-only: when the cron pass last finished
 }
+
+export interface AuditLogEntry {
+  id: Id
+  action: string
+  user_id: Id | null
+  user_name: string | null
+  user_email: string | null
+  subject_type: string | null
+  subject_id: Id | null
+  metadata: Record<string, unknown>
+  ip_address: string | null
+  created_at: string
+}

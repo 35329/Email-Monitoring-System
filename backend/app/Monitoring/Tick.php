@@ -21,13 +21,24 @@ use Throwable;
 /** One cron pass: schedule due projects, run the worker, clean up old history once a day. */
 final class Tick
 {
-    public function __construct(private readonly Worker $worker, private readonly ?Alerts $alerts = null) {}
+    public function __construct(
+        private readonly Worker $worker,
+        private readonly ?Alerts $alerts = null,
+        private readonly ?Helpers $helpers = null,
+    ) {}
 
     /** @return array<string, int> */
     public function run(int $budgetSeconds): array
     {
         $scheduled = $this->scheduleDueProjects();
-        $stats = $this->worker->pass($budgetSeconds);
+        $started = $this->helpers?->start(Helpers::wanted(), (int) ($budgetSeconds * Worker::SEND_SHARE)) ?? 0;
+        try {
+            $stats = $this->worker->pass($budgetSeconds);
+        } finally {
+            $orphans = $this->worker->releaseOrphans($this->helpers?->wait() ?? []);
+        }
+        $stats['helpers'] = $started;
+        $stats['jobs_requeued'] = $orphans;
         $alerts = [];
         if ($this->alerts) {
             try {

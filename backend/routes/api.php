@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DiagnosticController;
@@ -20,10 +21,12 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 Route::get('auth/csrf', [AuthController::class, 'csrf']);
 Route::post('auth/login', [AuthController::class, 'login']);
 Route::post('auth/set-password', [AuthController::class, 'setPassword'])->middleware('throttle:10,1');
+Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:10,1');
 
 Route::middleware(['auth:web', 'active'])->group(function () {
     Route::post('auth/logout', [AuthController::class, 'logout']);
     Route::get('auth/me', [AuthController::class, 'me']);
+    Route::post('auth/change-password', [AuthController::class, 'changePassword']);
 
     Route::apiResource('organizations', OrganizationController::class)->whereNumber('organization');
     Route::apiResource('projects', ProjectController::class)->whereNumber('project');
@@ -62,6 +65,7 @@ Route::middleware(['auth:web', 'active'])->group(function () {
     Route::get('reports/export', [ReportController::class, 'export']);
 
     Route::get('notifications', [NotificationController::class, 'index']);
+    Route::get('audit-logs', [AuditLogController::class, 'index']);
 
     Route::apiResource('users', UserController::class)->whereNumber('user');
 

@@ -18,8 +18,7 @@ import type {
   ProjectNotificationSettings,
   Provider,
   ProviderPreset,
-  User,
-} from '@/types/api'
+  User, AuditLogEntry } from '@/types/api'
 
 const DAY = 86_400_000
 const now = Date.now()
@@ -443,3 +442,24 @@ export const monitoringSettings: MonitoringSettings = {
   cron_interval_minutes: 15,
   last_cron_run_at: iso(now - 7 * 60_000),
 }
+
+// ---------------------------------------------------------------- audit log (synthetic)
+
+const AUDIT_SAMPLE: [string, string | null, Record<string, unknown>][] = [
+  ['auth.login', null, {}],
+  ['email_account.updated', 'EmailAccount', { email_address: 'sales@alpha.example.com', changed: ['imap_hostname'] }],
+  ['monitoring.run_queued', 'Project', { accounts: 6 }],
+  ['user.invited', 'User', { email: 'new.admin@example.com' }],
+  ['project.notification_settings_updated', 'Project', {}],
+  ['settings.monitoring_updated', null, { changed: ['batch_size'] }],
+  ['auth.logout', null, {}],
+]
+export const auditLogs: AuditLogEntry[] = Array.from({ length: 40 }, (_, i) => {
+  const [action, subject_type, metadata] = AUDIT_SAMPLE[i % AUDIT_SAMPLE.length]
+  const u = users[i % 3]
+  return {
+    id: 40 - i, action, user_id: u.id, user_name: u.full_name, user_email: u.email,
+    subject_type, subject_id: subject_type ? (i % 5) + 1 : null, metadata,
+    ip_address: `198.51.100.${(i % 20) + 10}`, created_at: iso(now - i * 3 * 3_600_000),
+  }
+})

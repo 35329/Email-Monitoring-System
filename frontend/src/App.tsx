@@ -9,6 +9,7 @@ import { AppLayout } from '@/layouts/app-layout'
 import { EmptyState, LoadingState } from '@/components/page'
 import { LoginPage } from '@/pages/login'
 import { SetPasswordPage } from '@/pages/set-password'
+import { ForgotPasswordPage } from '@/pages/forgot-password'
 
 // Each page is its own chunk: the first load only fetches the shell and the current page.
 const OverviewPage = lazy(() => import('@/pages/overview').then((m) => ({ default: m.OverviewPage })))
@@ -27,6 +28,7 @@ const DeliveriesPage = lazy(() => import('@/pages/deliveries').then((m) => ({ de
 const ReportsPage = lazy(() => import('@/pages/reports').then((m) => ({ default: m.ReportsPage })))
 const NotificationsPage = lazy(() => import('@/pages/notifications').then((m) => ({ default: m.NotificationsPage })))
 const UsersPage = lazy(() => import('@/pages/users').then((m) => ({ default: m.UsersPage })))
+const AuditLogPage = lazy(() => import('@/pages/audit-log').then((m) => ({ default: m.AuditLogPage })))
 const SettingsPage = lazy(() => import('@/pages/settings').then((m) => ({ default: m.SettingsPage })))
 
 const queryClient = new QueryClient({
@@ -43,7 +45,7 @@ const queryClient = new QueryClient({
 // A 401 anywhere means the session ended: go to the login page.
 queryClient.getQueryCache().subscribe((event) => {
   const err = event.query.state.error
-  if (event.type === 'updated' && err instanceof ApiError && err.status === 401 && !['/login', '/set-password'].includes(window.location.pathname)) {
+  if (event.type === 'updated' && err instanceof ApiError && err.status === 401 && !['/login', '/set-password', '/forgot-password'].includes(window.location.pathname)) {
     window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)
   }
 })
@@ -70,6 +72,7 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/set-password" element={<SetPasswordPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route
               element={
                 <RequireAuth>
@@ -95,6 +98,7 @@ export default function App() {
               <Route path="deliveries" element={<DeliveriesPage />} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="notifications" element={<NotificationsPage />} />
+              <Route path="audit-log" element={<AuditLogPage />} />
               <Route path="users" element={<UsersPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="*" element={<NotFound />} />

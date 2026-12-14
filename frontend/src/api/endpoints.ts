@@ -18,6 +18,7 @@ import type {
   MonitoringRunDetail,
   MonitoringSettings,
   NotificationItem,
+  AuditLogEntry,
   Organization,
   Page,
   Project,
@@ -43,6 +44,12 @@ export const auth = {
   },
   setPassword: (input: { email: string; token: string; password: string; password_confirmation: string }) =>
     request<{ message: string }>('POST', '/auth/set-password', { body: input }),
+  forgotPassword: (email: string) => request<{ message: string }>('POST', '/auth/forgot-password', { body: { email } }),
+  async changePassword(input: { current_password: string; password: string; password_confirmation: string }): Promise<CurrentUser> {
+    const res = await request<MeResponse>('POST', '/auth/change-password', { body: input })
+    setCsrfToken(res.csrf_token) // the session is renewed
+    return res.user
+  },
   async logout() {
     await request<void>('POST', '/auth/logout')
     setCsrfToken(null)
@@ -145,4 +152,8 @@ export const settings = {
       ? request<MonitoringMailbox>('PUT', `/settings/monitoring-mailboxes/${id}`, { body: input })
       : request<MonitoringMailbox>('POST', '/settings/monitoring-mailboxes', { body: input }),
   testMailbox: (id: Id) => request<MonitoringMailbox>('POST', `/settings/monitoring-mailboxes/${id}/test`),
+}
+
+export const auditLogs = {
+  list: (params?: ListParams) => request<Page<AuditLogEntry>>('GET', '/audit-logs', { params }),
 }

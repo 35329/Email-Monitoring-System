@@ -62,7 +62,9 @@ Super admin is a flag on the user, not a membership.
 |---|---|---|
 | `GET /auth/csrf` | anyone | starts a session if none |
 | `POST /auth/login` `{email,password}` | anyone | rate limited per IP and per email; → `MeResponse` |
-| `POST /auth/set-password` `{email,token,password,password_confirmation}` | anyone | from the invitation email; token single-use, 72 h; 422 `invalid_token` |
+| `POST /auth/set-password` `{email,token,password,password_confirmation}` | anyone | from the invitation email (72 h) or a reset email (60 min, link has `&reset=1`); token single-use; ends all the user's sessions; 422 `invalid_token` |
+| `POST /auth/forgot-password` `{email}` | anyone | always 202 with the same message, whether or not the address has an account; the email goes out after the response. 5 per IP per 15 min (429), at most one email per user per 2 min |
+| `POST /auth/change-password` `{current_password,password,password_confirmation}` | user | new password ≥ 12 characters and different; wrong current password → 422 field `current_password` (5 tries per 15 min). Ends the user's other sessions, renews this one → `MeResponse` |
 | `POST /auth/logout` | user | destroys the session |
 | `GET /auth/me` | user | → `MeResponse` |
 | `GET/POST /organizations`, `GET/PUT/DELETE /organizations/{id}` | read: scoped; write: super admin | DELETE only without projects (409 `has_projects`) |
@@ -85,6 +87,7 @@ Super admin is a flag on the user, not a membership.
 | `GET /reports/project/{id}?from&to` | scoped | daily rows for one project |
 | `GET /reports/export?format=csv&date=...` | scoped | `text/csv`, same rows as `/reports/daily` |
 | `GET /notifications` | scoped | filters `project_id`, `status`, `notification_type` |
+| `GET /audit-logs` | super admin | newest first; filters `action` (`auth`, `user`… or an exact `user.invited`), `user_id`, `subject_type`, `q` (user, action, IP), `from`/`to` (YYYY-MM-DD, UTC); sort `created_at`, `action`. Rows: `id, action, user_id, user_name, user_email, subject_type, subject_id, metadata, ip_address, created_at`. Secrets are never recorded |
 | `GET/POST /users`, `GET/PUT/DELETE /users/{id}` | super admin; org admin for its org's projects | new users get an emailed set-password link (no password in the API) |
 | `GET/PUT /settings/monitoring` | read: user; write: super admin | `cron_interval_minutes` is read-only |
 | `GET/POST /settings/monitoring-mailboxes`, `PUT /settings/monitoring-mailboxes/{id}` | super admin | |

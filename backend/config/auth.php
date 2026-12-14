@@ -96,8 +96,16 @@ return [
         'users' => [
             'provider' => 'users',
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
-            'expire' => (int) env('EHM_INVITE_HOURS', 72) * 60, // invitation and reset links
+            'expire' => (int) env('EHM_INVITE_HOURS', 72) * 60, // invitation links
             'throttle' => 60,
+        ],
+        // "Forgot password" links: their own table, so they can never borrow the invitation's
+        // longer lifetime.
+        'resets' => [
+            'provider' => 'users',
+            'table' => 'password_reset_requests',
+            'expire' => 60,
+            'throttle' => 120,
         ],
     ],
 

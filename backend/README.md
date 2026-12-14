@@ -77,6 +77,17 @@ Each pass (at most `EHM_PASS_SECONDS`, default 600) does the following:
 A MySQL `GET_LOCK` stops two passes from overlapping. A temporary failure (4xx, timeout) is
 retried after 5 minutes, up to `max_retries`. A wrong password is never retried.
 
+**Capacity.** A pass sends in batches of `batch_size` for up to 60 % of its time, then
+checks deliveries; whatever is left continues in the next pass. With
+`max_concurrent_connections` above 1, the pass also starts up to that many minus one
+`php artisan ehm:send` helper processes (plain children of the cron job, via `proc_open`;
+no daemon or queue service). They only send, and they end before the pass does. Each job is
+claimed by exactly one process (a conditional update, plus `SKIP LOCKED` on MySQL 8 /
+MariaDB 10.6+). Jobs held by a helper that crashed are queued again at the end of the pass.
+If the host disables `proc_open`, the pass runs on its own. Helper output goes to
+`storage/logs/cron-helpers.log`. Keep the setting modest on shared hosting (2–3): each
+process holds a few mail connections and one database connection.
+
 **Employee mailboxes are never changed.**
 - They are opened with IMAP `EXAMINE` (read-only, so nothing is marked as read).
 - They are searched on the server for the test ID, and only the arrival time of a match is
@@ -89,6 +100,7 @@ Useful commands:
 
 ```
 php artisan ehm:tick --seconds=60           # one short pass by hand
+php artisan ehm:send --seconds=60           # send-only helper (ehm:tick starts these itself)
 php artisan ehm:probe-server smtp.hostinger.com 465   # reachability + verified TLS, no login
 ```
 

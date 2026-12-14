@@ -54,56 +54,148 @@ final class Worker
         $this->sleep = $sleep ?? fn (int $s) => sleep($s);
     }
 
-    /** @return array{claimed: int, finalized: int, still_waiting: int} */
+    /** Share of a pass spent sending; the rest is for delivery checks (which also continue next pass). */
+    public const SEND_SHARE = 0.6;
+
+    /**
+     * One full pass: send (in batches, while time allows), then check deliveries.
+     *
+     * @return array{claimed: int, finalized: int, still_waiting: int}
+     */
     public function pass(int $budgetSeconds): array
     {
-        $deadline = microtime(true) + $budgetSeconds;
-        $this->settings = SettingsController::monitoringSettings();
-        $this->mailboxHealth = [];
-        $this->mailboxes = [];
-        $finalized = 0;
-
+        $start = microtime(true);
+        $deadline = $start + $budgetSeconds;
+        $this->resetPass();
         $this->recoverStale();
-        $jobs = $this->claim((int) $this->settings['batch_size']);
-        foreach ($jobs as $job) {
-            if (microtime(true) > $deadline) { // out of time: give it back for the next pass
-                $job->update(['status' => 'QUEUED', 'locked_at' => null, 'locked_by' => null]);
-
-                continue;
-            }
-            try {
-                $finalized += $this->sendPhase($job) ? 1 : 0;
-            } catch (Throwable $e) {
-                $this->systemFailure($job, $e);
-                $finalized++;
-            }
-        }
-
+        [$claimed, $finalized] = $this->sendLoop($start + $budgetSeconds * self::SEND_SHARE);
         $finalized += $this->checkLoop($deadline);
 
         return [
-            'claimed' => count($jobs),
+            'claimed' => $claimed,
             'finalized' => $finalized,
             'still_waiting' => DeliveryEvent::where('delivery_status', 'DELIVERY_PENDING')->count(),
         ];
     }
 
+    /**
+     * Sending only, for helper processes started by ehm:tick when more than one connection is
+     * allowed. The main process does the delivery checks.
+     *
+     * @return array{claimed: int, finalized: int}
+     */
+    public function sendOnly(int $budgetSeconds): array
+    {
+        $this->resetPass();
+        [$claimed, $finalized] = $this->sendLoop(microtime(true) + $budgetSeconds);
+
+        return ['claimed' => $claimed, 'finalized' => $finalized];
+    }
+
+    private function resetPass(): void
+    {
+        $this->settings = SettingsController::monitoringSettings();
+        $this->mailboxHealth = [];
+        $this->mailboxes = [];
+    }
+
+    /** @return array{0: int, 1: int} claimed, finalized */
+    private function sendLoop(float $sendDeadline): array
+    {
+        $claimed = 0;
+        $finalized = 0;
+        $batch = max(1, (int) $this->settings['batch_size']);
+        while (microtime(true) < $sendDeadline) {
+            $jobs = $this->claim($batch);
+            if (! $jobs) {
+                break;
+            }
+            $claimed += count($jobs);
+            foreach ($jobs as $job) {
+                if (microtime(true) > $sendDeadline) { // out of time: give it back for the next pass
+                    $job->update(['status' => 'QUEUED', 'locked_at' => null, 'locked_by' => null]);
+                    $claimed--;
+
+                    continue;
+                }
+                try {
+                    $finalized += $this->sendPhase($job) ? 1 : 0;
+                } catch (Throwable $e) {
+                    $this->systemFailure($job, $e);
+                    $finalized++;
+                }
+            }
+        }
+
+        return [$claimed, $finalized];
+    }
+
     // ------------------------------------------------------------------ claiming
 
-    /** @return MonitoringJob[] */
+    /**
+     * Takes up to $limit queued jobs. Safe with several processes: each job is switched to
+     * RUNNING by a conditional update, so only one process ever gets it. With SKIP LOCKED
+     * (MySQL 8, MariaDB 10.6+) processes do not even wait for each other.
+     *
+     * @return MonitoringJob[]
+     */
     private function claim(int $limit): array
     {
-        return DB::transaction(function () use ($limit) {
-            $jobs = MonitoringJob::where('status', 'QUEUED')->where('available_at', '<=', now())
-                ->orderBy('id')->limit($limit)->lockForUpdate()->get();
-            foreach ($jobs as $job) {
-                $job->update(['status' => 'RUNNING', 'locked_at' => now(), 'locked_by' => substr(gethostname().':'.getmypid(), 0, 64)]);
-            }
-            MonitoringRun::whereIn('id', $jobs->pluck('run_id')->unique())->where('status', 'QUEUED')
-                ->update(['status' => 'RUNNING', 'started_at' => now()]);
+        $owner = substr(gethostname().':'.getmypid(), 0, 64);
 
-            return $jobs->all();
-        });
+        $jobs = DB::transaction(function () use ($limit, $owner) {
+            $candidates = MonitoringJob::where('status', 'QUEUED')->where('available_at', '<=', now())
+                ->orderBy('id')->limit($limit)->lock(self::skipLocked() ? 'for update skip locked' : true)->get();
+            $jobs = [];
+            foreach ($candidates as $job) {
+                $won = MonitoringJob::whereKey($job->id)->where('status', 'QUEUED')
+                    ->update(['status' => 'RUNNING', 'locked_at' => now(), 'locked_by' => $owner]);
+                if ($won === 1) {
+                    // Match the row as stored, so later updates (e.g. back to QUEUED) are saved.
+                    $jobs[] = $job->forceFill(['status' => 'RUNNING', 'locked_at' => now(), 'locked_by' => $owner])->syncOriginal();
+                }
+            }
+
+            return $jobs;
+        }, attempts: 3); // MySQL may pick this transaction as a deadlock victim: just try again
+
+        // Outside the job transaction, so job rows and run rows are never locked in crossing order.
+        if ($jobs) {
+            DB::transaction(fn () => MonitoringRun::whereIn('id', array_unique(array_map(fn ($j) => $j->run_id, $jobs)))
+                ->where('status', 'QUEUED')->update(['status' => 'RUNNING', 'started_at' => now()]), attempts: 3);
+        }
+
+        return $jobs;
+    }
+
+    private static ?bool $skipLocked = null;
+
+    public static function skipLocked(): bool
+    {
+        if (self::$skipLocked === null) {
+            $v = (string) (DB::selectOne('SELECT VERSION() AS v')->v ?? '');
+            preg_match('/^(\d+)\.(\d+)/', $v, $m);
+            $version = (int) ($m[1] ?? 0) * 100 + (int) ($m[2] ?? 0);
+            self::$skipLocked = str_contains(strtolower($v), 'mariadb') ? $version >= 1006 : $version >= 800;
+        }
+
+        return self::$skipLocked;
+    }
+
+    /**
+     * Jobs a helper process still held when it ended (it crashed mid-send): queue them again now,
+     * instead of waiting the 30 minutes after which recoverStale would.
+     *
+     * @param  list<string>  $owners  locked_by values of the helpers, all of which have exited
+     */
+    public function releaseOrphans(array $owners): int
+    {
+        if (! $owners) {
+            return 0;
+        }
+
+        return MonitoringJob::where('status', 'RUNNING')->whereIn('locked_by', $owners)
+            ->update(['status' => 'QUEUED', 'locked_at' => null, 'locked_by' => null, 'attempts' => DB::raw('attempts + 1')]);
     }
 
     /** A pass that died (host killed the process) leaves RUNNING jobs behind: queue them again. */
@@ -364,7 +456,12 @@ final class Worker
 
     private function finalize(MonitoringJob $job): void
     {
-        DB::transaction(function () use ($job) {
+        $final = null;
+        DB::transaction(function () use ($job, &$final) {
+            // Run row first: inserting results takes a shared lock on it (foreign key), and two
+            // processes upgrading that to the lock refreshRun needs would deadlock. Taking it up
+            // front puts every finalize of a run in one queue.
+            MonitoringRun::whereKey($job->run_id)->lockForUpdate()->value('id');
             $account = EmailAccount::lockForUpdate()->findOrFail($job->email_account_id);
             $directions = $job->job_type === 'full' ? ['outgoing', 'incoming'] : [$job->job_type];
             $latest = DeliveryEvent::where('job_id', $job->id)->orderBy('id')->get()->keyBy('direction');
@@ -416,9 +513,13 @@ final class Worker
                 $account->save();
             }
 
-            $job->update(['status' => $job->status === 'FAILED' ? 'FAILED' : 'DONE', 'active_account_id' => null, 'locked_at' => null, 'locked_by' => null]);
+            // A query, not $job->update(): if this transaction is retried after a deadlock, the
+            // model already looks saved and Eloquent would silently skip the write.
+            $final = ['status' => $job->status === 'FAILED' ? 'FAILED' : 'DONE', 'active_account_id' => null, 'locked_at' => null, 'locked_by' => null];
+            MonitoringJob::whereKey($job->id)->update($final);
             $this->refreshRun($job->run_id);
-        });
+        }, attempts: 3);
+        $job->forceFill($final ?? [])->syncOriginal();
     }
 
     private function refreshRun(int $runId): void
@@ -458,12 +559,12 @@ final class Worker
             }
         }
         $job->status = 'FAILED';
-        $job->save();
+        MonitoringJob::whereKey($job->id)->update(['status' => 'FAILED']);
         try {
             $this->finalize($job);
         } catch (Throwable $again) {
             Log::error('Monitoring job could not be finalized', ['job_id' => $job->id, 'exception' => $again::class]);
-            $job->update(['active_account_id' => null]);
+            MonitoringJob::whereKey($job->id)->update(['active_account_id' => null]); // never leave the account blocked
         }
     }
 

@@ -12,13 +12,16 @@ Laravel (PHP) + MySQL + cron on HostGator Baby. No VPS, cloud, Docker or queue s
   (`npm run dev`), or on synthetic demo data (`npm run dev:demo`).
 - **Backend (Laravel 13, `backend/`):** database schema, sign-in with CSRF, roles and
   per-project visibility, all management APIs, dashboards, daily reports and CSV export,
-  encrypted mailbox passwords, test queueing.
+  encrypted mailbox passwords, test queueing, "forgot password" and change-password, and an
+  audit log page for super admins.
 - **Monitoring engine:**
   - its own SMTP and IMAP clients, with verified TLS and an SSRF guard;
   - the cron worker `php artisan ehm:tick`, which proves delivery by IMAP search;
-  - deterministic diagnostics, daily scheduling and history retention.
+  - deterministic diagnostics, daily scheduling and history retention;
+  - optional parallel sending (`max_concurrent_connections`) through helper processes that
+    the cron pass starts and waits for.
 
-  152 automated tests run against an in-memory mail world (no network). TLS was checked live
+  166 automated tests run against an in-memory mail world (no network). TLS was checked live
   against Hostinger and Gmail servers, without logging in.
 - **Notifications:**
   - incident-based alert emails (one when a problem starts, one when it is fixed);

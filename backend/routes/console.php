@@ -5,6 +5,7 @@ use App\Alerts\Alerts;
 use App\Models\User;
 use App\Monitoring\Credentials;
 use App\Monitoring\Diagnoser;
+use App\Monitoring\Helpers;
 use App\Monitoring\Imap\ImapClient;
 use App\Monitoring\MailFailure;
 use App\Monitoring\Net\Connector;
@@ -84,7 +85,7 @@ Artisan::command('ehm:tick {--seconds= : Time budget for this pass}', function (
         $worker = new Worker(app(MailTransport::class), app(Credentials::class), app(Diagnoser::class),
             pollSeconds: (int) config('ehm.engine.poll_seconds'));
         $alerts = new Alerts(new AlertMailer((int) config('ehm.alerts.max_emails_per_pass')));
-        $stats = (new Tick($worker, $alerts))->run($budget);
+        $stats = (new Tick($worker, $alerts, new Helpers))->run($budget);
         $this->line(collect($stats)->map(fn ($v, $k) => "{$k}={$v}")->implode(' '));
         Log::info('ehm:tick finished', $stats);
     } finally {
@@ -93,6 +94,21 @@ Artisan::command('ehm:tick {--seconds= : Time budget for this pass}', function (
 
     return 0;
 })->purpose('Run one monitoring pass (schedule, send, check, record)');
+
+// A sending helper, started by ehm:tick when Settings allow more than one connection.
+// Sends queued tests until its time is up; the main pass checks the deliveries.
+Artisan::command('ehm:send {--seconds=300}', function () {
+    if (app()->isDownForMaintenance()) {
+        return 0;
+    }
+    $seconds = max(10, min((int) $this->option('seconds'), 3000));
+    @set_time_limit($seconds + 120);
+    $worker = new Worker(app(MailTransport::class), app(Credentials::class), app(Diagnoser::class));
+    $stats = $worker->sendOnly($seconds);
+    $this->line(now()->toDateTimeString().' helper '.getmypid().': claimed='.$stats['claimed'].' finalized='.$stats['finalized']);
+
+    return 0;
+})->purpose('Send queued tests (helper process started by ehm:tick)');
 
 // Connects to a mail server and reads its greeting and capabilities. No login, nothing sent.
 // Useful to check TLS and firewalls from the hosting account:  php artisan ehm:probe-server smtp.hostinger.com 465

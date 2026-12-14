@@ -9,10 +9,13 @@ use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rules\Password as PasswordRule;
+use Illuminate\Validation\ValidationException;
 
 class AuthController
 {
@@ -82,7 +85,10 @@ class AuthController
         ]);
     }
 
-    /** Invited users (and password resets) set their password from the emailed link. */
+    /**
+     * Sets a password from an emailed link: an invitation (72 h) or a "forgot password" reset
+     * (60 min). Every existing session of the user ends.
+     */
     public function setPassword(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -90,17 +96,85 @@ class AuthController
             'token' => ['required', 'string', 'max:200'],
             'password' => ['required', 'string', 'confirmed', 'max:500', PasswordRule::min(12)],
         ]);
-        $status = Password::broker()->reset(
-            ['email' => strtolower($data['email']), 'token' => $data['token'],
-                'password' => $data['password'], 'password_confirmation' => $request->input('password_confirmation')],
-            function (User $user, string $password) {
+        $credentials = ['email' => strtolower($data['email']), 'token' => $data['token'],
+            'password' => $data['password'], 'password_confirmation' => $request->input('password_confirmation')];
+        $done = null;
+        foreach (['users', 'resets'] as $broker) {
+            $status = Password::broker($broker)->reset($credentials, function (User $user, string $password) use (&$done) {
                 $user->forceFill(['password' => Hash::make($password)])->save();
-            },
-        );
-        if ($status !== Password::PASSWORD_RESET) {
-            throw new ApiException(422, 'invalid_token', 'This link is invalid or has expired. Ask an administrator for a new one.');
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+                $done = $user;
+            });
+            if ($status === Password::PASSWORD_RESET) {
+                break;
+            }
         }
+        if (! $done) {
+            throw new ApiException(422, 'invalid_token', 'This link is invalid or has expired. Request a new one from the sign-in page, or ask an administrator.');
+        }
+        Audit::log($request, 'auth.password_set', $done);
 
         return response()->json(['message' => 'Password set. You can sign in now.']);
+    }
+
+    /**
+     * Emails a reset link to an active user. The answer is the same whether or not the email
+     * exists, and the email is sent after the response, so timing does not tell either.
+     */
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $data = $request->validate(['email' => ['required', 'string', 'max:191']]);
+        $email = strtolower(trim($data['email']));
+        $key = 'forgot:ip:'.$request->ip();
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            throw new ApiException(429, 'rate_limited', 'Too many requests. Try again in a few minutes.');
+        }
+        RateLimiter::hit($key, 900);
+
+        defer(function () use ($email) {
+            $user = User::where('email', $email)->where('status', 'active')->first();
+            if (! $user) {
+                return;
+            }
+            $broker = Password::broker('resets');
+            if ($broker->getRepository()->recentlyCreatedToken($user)) {
+                return; // one email per 2 minutes per user
+            }
+            $token = $broker->createToken($user);
+            $link = config('ehm.frontend_url').'/set-password?'.http_build_query(['token' => $token, 'email' => $user->email, 'reset' => 1]);
+            Mail::raw(
+                "Hello {$user->full_name},\n\nSomeone asked to reset your Email Health Monitor password.\n"
+                ."Choose a new password here (valid for 60 minutes, one use):\n\n{$link}\n\n"
+                ."If this was not you, ignore this email: your password stays the same.\n",
+                fn ($m) => $m->to($user->email)->subject('Reset your Email Health Monitor password'),
+            );
+        });
+
+        return response()->json(['message' => 'If this address has an account, a reset link is on its way. It is valid for 60 minutes.'], 202);
+    }
+
+    /** Signed-in users change their own password. Their other sessions end. */
+    public function changePassword(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'current_password' => ['required', 'string', 'max:500'],
+            'password' => ['required', 'string', 'confirmed', 'max:500', 'different:current_password', PasswordRule::min(12)],
+        ]);
+        $user = $request->user();
+        $key = 'change-password:'.$user->id;
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            throw new ApiException(429, 'rate_limited', 'Too many attempts. Try again in a few minutes.');
+        }
+        if (! Hash::check($data['current_password'], (string) $user->password)) {
+            RateLimiter::hit($key, 900);
+            throw ValidationException::withMessages(['current_password' => 'The current password is incorrect.']);
+        }
+        RateLimiter::clear($key);
+        $user->forceFill(['password' => Hash::make($data['password'])])->save();
+        DB::table('sessions')->where('user_id', $user->id)->where('id', '!=', $request->session()->getId())->delete();
+        $request->session()->regenerate();
+        Audit::log($request, 'auth.password_changed', $user);
+
+        return $this->me($request);
     }
 }

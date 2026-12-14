@@ -20,12 +20,13 @@ const schema = z
   .refine((v) => v.password === v.confirm, { path: ['confirm'], error: 'The passwords do not match.' })
 type Values = z.infer<typeof schema>
 
-/** Opened from the invitation email: /set-password?token=...&email=... */
+/** Opened from an invitation or password reset email: /set-password?token=...&email=...[&reset=1] */
 export function SetPasswordPage() {
   const navigate = useNavigate()
   const [search] = useSearchParams()
   const token = search.get('token') ?? ''
   const email = search.get('email') ?? ''
+  const isReset = search.get('reset') === '1'
   const [error, setError] = useState<string | null>(null)
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { password: '', confirm: '' } })
 
@@ -54,13 +55,14 @@ export function SetPasswordPage() {
         </div>
         <Card>
           <CardHeader>
-            <CardTitle>Set your password</CardTitle>
+            <CardTitle>{isReset ? 'Choose a new password' : 'Set your password'}</CardTitle>
             <CardDescription>{linkBroken ? 'This link is incomplete.' : `For ${email}`}</CardDescription>
           </CardHeader>
           <CardContent>
             {linkBroken ? (
               <p className="text-sm text-muted-foreground">
-                Open the link from your invitation email again, or ask an administrator for a new one.{' '}
+                Open the link from your email again, or{' '}
+                <Link to="/forgot-password" className="font-medium text-primary hover:underline">request a new one</Link>.{' '}
                 <Link to="/login" className="font-medium text-primary hover:underline">Back to sign in</Link>
               </p>
             ) : (

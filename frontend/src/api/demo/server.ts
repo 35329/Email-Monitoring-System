@@ -117,6 +117,8 @@ const routes: [string, RegExp, Handler][] = [
     return me()
   }],
   ['POST', /^\/auth\/set-password$/, () => ({ message: 'Password set. You can sign in now.' })],
+  ['POST', /^\/auth\/forgot-password$/, () => ({ message: 'If this address has an account, a reset link is on its way. It is valid for 60 minutes.' })],
+  ['POST', /^\/auth\/change-password$/, () => me()],
   ['POST', /^\/auth\/logout$/, () => (sessionStorage.removeItem(SESSION_KEY), undefined)],
 
   // dashboard
@@ -320,6 +322,11 @@ const routes: [string, RegExp, Handler][] = [
 
   // notifications and settings
   ['GET', /^\/notifications$/, (_m, p) => paginate(db.notifications, p)],
+  ['GET', /^\/audit-logs$/, (_m, p) => {
+    const action = String(p.action ?? '')
+    const rows = action ? db.auditLogs.filter((a) => (action.includes('.') ? a.action === action : a.action.startsWith(`${action}.`))) : db.auditLogs
+    return paginate(rows, { ...p, action: undefined })
+  }],
   ['GET', /^\/settings\/monitoring$/, () => db.monitoringSettings],
   ['PUT', /^\/settings\/monitoring$/, (_m, _p, b) => Object.assign(db.monitoringSettings, b, { cron_interval_minutes: db.monitoringSettings.cron_interval_minutes })],
   ['GET', /^\/settings\/monitoring-mailboxes$/, () => db.mailboxes],
