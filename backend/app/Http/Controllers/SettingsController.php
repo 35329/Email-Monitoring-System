@@ -36,7 +36,8 @@ class SettingsController
         $stored = AppSetting::find('monitoring')?->value ?? [];
 
         return array_merge(self::DEFAULTS, array_intersect_key($stored, self::DEFAULTS))
-            + ['cron_interval_minutes' => config('ehm.cron_interval_minutes')];
+            + ['cron_interval_minutes' => config('ehm.cron_interval_minutes'),
+                'last_cron_run_at' => AppSetting::find('cron')?->value['last_tick_at'] ?? null];
     }
 
     public function monitoring(): array

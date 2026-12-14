@@ -26,6 +26,7 @@ const settingsSchema = z.object({
   batch_size: z.number().int().min(1).max(50),
   history_retention_days: z.number().int().min(30).max(730),
   cron_interval_minutes: z.number(),
+  last_cron_run_at: z.string().nullable(),
 })
 
 function MonitoringSettingsCard({ data, editable }: { data: MonitoringSettings; editable: boolean }) {
@@ -46,6 +47,7 @@ function MonitoringSettingsCard({ data, editable }: { data: MonitoringSettings; 
         <CardDescription>
           Applied to new projects and all tests. The scheduler runs every {data.cron_interval_minutes} minutes, which is what the hosting allows; each pass handles a bounded batch.
         </CardDescription>
+        <CronStatus lastRun={data.last_cron_run_at} interval={data.cron_interval_minutes} />
       </CardHeader>
       <CardContent>
         <form onSubmit={form.handleSubmit((v) => save.mutate(v))} noValidate className="space-y-4">
@@ -237,5 +239,16 @@ export function SettingsPage() {
         )}
       </div>
     </>
+  )
+}
+
+/** Shows when cron last ran; warns when it is overdue (cron job missing or failing). */
+function CronStatus({ lastRun, interval }: { lastRun: string | null; interval: number }) {
+  const overdue = !lastRun || Date.now() - new Date(lastRun).getTime() > 2 * interval * 60_000 + 15 * 60_000
+  return (
+    <p className={overdue ? 'rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive' : 'text-sm text-muted-foreground'}>
+      {lastRun ? `Last monitoring pass ${formatRelative(lastRun)}.` : 'The monitoring cron job has not run yet.'}
+      {overdue && ' Tests will not run until the cron job works: check it in cPanel > Cron Jobs.'}
+    </p>
   )
 }

@@ -4,6 +4,7 @@ namespace App\Monitoring;
 
 use App\Alerts\Alerts;
 use App\Http\Controllers\SettingsController;
+use App\Models\AppSetting;
 use App\Models\DeliveryEvent;
 use App\Models\Diagnostic;
 use App\Models\Incident;
@@ -36,6 +37,8 @@ final class Tick
             }
         }
         $removed = $this->cleanUpHistory();
+        // Heartbeat: shown in Settings and checked by ehm:doctor, so a stopped cron is noticed.
+        AppSetting::updateOrCreate(['key' => 'cron'], ['value' => ['last_tick_at' => now()->toIso8601String()]]);
 
         return ['scheduled_runs' => $scheduled] + $stats + $alerts + ['history_rows_removed' => $removed];
     }

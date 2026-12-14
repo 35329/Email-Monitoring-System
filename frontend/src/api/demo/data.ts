@@ -441,4 +441,5 @@ export const monitoringSettings: MonitoringSettings = {
   batch_size: 10,
   history_retention_days: 180,
   cron_interval_minutes: 15,
+  last_cron_run_at: iso(now - 7 * 60_000),
 }

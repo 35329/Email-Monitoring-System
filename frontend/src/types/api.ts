@@ -440,4 +440,5 @@ export interface MonitoringSettings {
   batch_size: number
   history_retention_days: number
   cron_interval_minutes: number // read-only: what the host allows (from preflight)
+  last_cron_run_at: IsoDateTime | null // read-only: when the cron pass last finished
 }

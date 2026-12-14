@@ -24,3 +24,6 @@ dist/
 
 # frontend local env overrides
 .env.*.local
+
+# deployment packages (built by deployment/build-release.sh)
+release/

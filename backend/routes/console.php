@@ -15,6 +15,7 @@ use App\Monitoring\Tick;
 use App\Monitoring\Transport\MailTransport;
 use App\Monitoring\Worker;
 use App\Support\CredentialCipher;
+use App\Support\Doctor;
 use App\Support\MailHostname;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -65,6 +66,11 @@ Artisan::command('ehm:create-admin {email} {--name=Administrator}', function (st
 //   php /path/to/backend/artisan ehm:tick
 // A MySQL lock keeps two passes from running at the same time if one runs long.
 Artisan::command('ehm:tick {--seconds= : Time budget for this pass}', function () {
+    if (app()->isDownForMaintenance()) {
+        $this->line('Maintenance mode (an update is running); skipping this pass.');
+
+        return 0;
+    }
     $budget = (int) ($this->option('seconds') ?: config('ehm.engine.pass_seconds'));
     $budget = max(30, min($budget, 3600));
     @set_time_limit($budget + 120);
@@ -122,3 +128,21 @@ Artisan::command('ehm:probe-server {host} {port}', function (string $host, strin
         return 1;
     }
 })->purpose('Check that a mail server is reachable with verified TLS (no login)');
+
+// Production readiness check. Run after every deployment.
+Artisan::command('ehm:doctor', function () {
+    $failed = 0;
+    foreach ((new Doctor)->run() as [$status, $check, $detail]) {
+        $line = sprintf('%-5s %-32s %s', $status, $check, $detail);
+        match ($status) {
+            'OK' => $this->line($line),
+            'WARN' => $this->warn($line),
+            default => $this->error($line),
+        };
+        $failed += $status === 'FAIL' ? 1 : 0;
+    }
+    $this->newLine();
+    $failed ? $this->error("{$failed} problem(s) to fix.") : $this->info('Ready.');
+
+    return $failed ? 1 : 0;
+})->purpose('Check that this installation is ready for production');
