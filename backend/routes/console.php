@@ -1,5 +1,7 @@
 <?php
 
+use App\Alerts\AlertMailer;
+use App\Alerts\Alerts;
 use App\Models\User;
 use App\Monitoring\Credentials;
 use App\Monitoring\Diagnoser;
@@ -75,7 +77,8 @@ Artisan::command('ehm:tick {--seconds= : Time budget for this pass}', function (
     try {
         $worker = new Worker(app(MailTransport::class), app(Credentials::class), app(Diagnoser::class),
             pollSeconds: (int) config('ehm.engine.poll_seconds'));
-        $stats = (new Tick($worker))->run($budget);
+        $alerts = new Alerts(new AlertMailer((int) config('ehm.alerts.max_emails_per_pass')));
+        $stats = (new Tick($worker, $alerts))->run($budget);
         $this->line(collect($stats)->map(fn ($v, $k) => "{$k}={$v}")->implode(' '));
         Log::info('ehm:tick finished', $stats);
     } finally {

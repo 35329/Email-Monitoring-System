@@ -92,7 +92,29 @@ php artisan ehm:tick --seconds=60           # one short pass by hand
 php artisan ehm:probe-server smtp.hostinger.com 465   # reachability + verified TLS, no login
 ```
 
+## Notifications
+
+After each pass, `App\Alerts\Alerts` turns new results into **incidents** (table `incidents`).
+There is one open incident per problem. An email goes out when the incident opens, and a
+RECOVERED email when it clears. Nothing is sent in between, however many runs see the same
+problem.
+
+| Incident | Opens when | Clears when |
+|---|---|---|
+| Account sending or receiving (`OUTGOING_FAILED`, `INCOMING_FAILED`; `CREDENTIALS_REJECTED` if the password was refused) | a direction FAILED, or DELAYED twice in a row | that direction passes |
+| `PROVIDER_FAILURES` | 3 or more accounts of one provider in a project, at least half of them failing | fewer fail |
+| `MONITORING_INFRASTRUCTURE` (to super admins) | the monitoring mailbox fails its login check | it works again |
+
+- INCONCLUSIVE results neither open nor clear anything, so employees are never blamed for our
+  problems.
+- Who gets what is set per project (recipients, types, minimum severity). `ACCOUNT_FAILED`
+  covers both directions.
+- An alert that is filtered out is still logged as SUPPRESSED, with the reason.
+- The **daily report** goes out once per project and day, after the scheduled run finishes. It
+  has every account's result as a CSV attachment, with spreadsheet formulas neutralized.
+- Mail goes through Laravel's mailer (`MAIL_*` in `.env`), at most `EHM_MAX_EMAILS_PER_PASS`
+  emails per pass. A failed send is logged as FAILED. The SMTP login name is masked in the log.
+
 ## Not built yet
 
-- Notifications (alert emails with incident deduplication, the daily report email).
 - HostGator deployment: `api.` subdomain document root on `public/`, `.env`, the cron entry.

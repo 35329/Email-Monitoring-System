@@ -96,6 +96,10 @@ Super admin is a flag on the user, not a membership.
   IMAP**. SMTP `250` alone is never `PASS`; it is `DELIVERY_PENDING` in the delivery event.
 - `INCONCLUSIVE` means our side could not decide (e.g. monitoring mailbox down). It never
   counts as an employee failure and never triggers an employee-failure notification.
+- Notifications are per incident: one email when a problem starts, one `RECOVERED` email when
+  it clears. `ACCOUNT_FAILED` selects alerts for either direction; `INCOMING_FAILED`,
+  `OUTGOING_FAILED` and `CREDENTIALS_REJECTED` select narrower ones. A filtered alert appears in
+  `GET /notifications` as `SUPPRESSED`, with the reason in `error`.
 - Overall: `HEALTHY` both pass; `DEGRADED` one direction failed/delayed; `FAILED` both failed
   or a critical account-level failure; `INCONCLUSIVE` monitoring could not decide;
   `UNKNOWN` no valid results yet.

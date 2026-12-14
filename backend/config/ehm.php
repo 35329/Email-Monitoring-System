@@ -41,4 +41,10 @@ return [
         // Wait before retrying a test that failed temporarily (4xx, timeout).
         'retry_backoff_seconds' => 300,
     ],
+
+    'alerts' => [
+        // Alert emails go out through Laravel's mailer (MAIL_* settings). Extra emails wait for
+        // the next pass, so a mass outage cannot flood the outgoing mailbox's hourly limit.
+        'max_emails_per_pass' => (int) env('EHM_MAX_EMAILS_PER_PASS', 100),
+    ],
 ];

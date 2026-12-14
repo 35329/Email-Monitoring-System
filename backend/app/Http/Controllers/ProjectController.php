@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Alerts\NotificationSettings;
 use App\Http\Present;
 use App\Http\Queries;
 use App\Models\EmailAccount;
@@ -118,16 +119,7 @@ class ProjectController
 
     private function settingsFor(int $projectId): array
     {
-        $s = ProjectNotificationSetting::find($projectId);
-
-        return [
-            'project_id' => $projectId,
-            'enabled' => $s?->enabled ?? true,
-            'recipients' => $s?->recipients ?? [],
-            'types' => $s?->types ?? ['ACCOUNT_FAILED', 'CREDENTIALS_REJECTED', 'MONITORING_INFRASTRUCTURE', 'RECOVERED', 'DAILY_REPORT'],
-            'min_severity' => $s?->min_severity ?? 'MEDIUM',
-            'daily_report' => $s?->daily_report ?? true,
-        ];
+        return NotificationSettings::forProject($projectId);
     }
 
     public function notificationSettings(Request $request, int $id): array

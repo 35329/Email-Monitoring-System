@@ -39,7 +39,7 @@ class ReportController
     }
 
     /** One project's day, counted in the project's own timezone. */
-    private function row(Project $project, string $date): array
+    public function row(Project $project, string $date): array
     {
         $start = CarbonImmutable::parse($date, $project->timezone)->startOfDay();
         $range = [$start->utc(), $start->addDay()->utc()];
@@ -135,7 +135,7 @@ class ReportController
     }
 
     /** Stops spreadsheet formula injection: text starting with = + - @ is prefixed with '. */
-    private static function cell(mixed $value): string
+    public static function cell(mixed $value): string
     {
         $value = (string) $value;
 

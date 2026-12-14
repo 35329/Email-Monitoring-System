@@ -2,9 +2,11 @@
 
 namespace App\Monitoring;
 
+use App\Alerts\Alerts;
 use App\Http\Controllers\SettingsController;
 use App\Models\DeliveryEvent;
 use App\Models\Diagnostic;
+use App\Models\Incident;
 use App\Models\MonitoringResult;
 use App\Models\MonitoringRun;
 use App\Models\NotificationLog;
@@ -13,20 +15,29 @@ use App\Support\ApiException;
 use App\Support\Schedule;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /** One cron pass: schedule due projects, run the worker, clean up old history once a day. */
 final class Tick
 {
-    public function __construct(private readonly Worker $worker) {}
+    public function __construct(private readonly Worker $worker, private readonly ?Alerts $alerts = null) {}
 
     /** @return array<string, int> */
     public function run(int $budgetSeconds): array
     {
         $scheduled = $this->scheduleDueProjects();
         $stats = $this->worker->pass($budgetSeconds);
+        $alerts = [];
+        if ($this->alerts) {
+            try {
+                $alerts = $this->alerts->afterPass();
+            } catch (Throwable $e) { // a mail problem must never stop monitoring
+                Log::error('Alerts failed', ['exception' => $e::class, 'message' => mb_substr($e->getMessage(), 0, 300)]);
+            }
+        }
         $removed = $this->cleanUpHistory();
 
-        return ['scheduled_runs' => $scheduled] + $stats + ['history_rows_removed' => $removed];
+        return ['scheduled_runs' => $scheduled] + $stats + $alerts + ['history_rows_removed' => $removed];
     }
 
     /** Daily runs: projects whose next_run_at has passed get a scheduled run, then move to tomorrow. */
@@ -67,6 +78,7 @@ final class Tick
             DeliveryEvent::where('created_at', '<', $cutoff),
             Diagnostic::where('created_at', '<', $cutoff),
             NotificationLog::where('created_at', '<', $cutoff),
+            Incident::whereNull('open_key')->where('resolved_at', '<', $cutoff),
         ] as $query) {
             do {
                 $n = (clone $query)->limit(1000)->delete();

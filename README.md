@@ -18,9 +18,13 @@ Laravel (PHP) + MySQL + cron on HostGator Baby. No VPS, cloud, Docker or queue s
   - the cron worker `php artisan ehm:tick`, which proves delivery by IMAP search;
   - deterministic diagnostics, daily scheduling and history retention.
 
-  140 automated tests run against an in-memory mail world (no network). TLS was checked live
+  152 automated tests run against an in-memory mail world (no network). TLS was checked live
   against Hostinger and Gmail servers, without logging in.
-- **Not built yet:** notifications (alert and daily report emails) and the HostGator deployment.
+- **Notifications:**
+  - incident-based alert emails (one when a problem starts, one when it is fixed);
+  - provider-wide and monitoring-mailbox alerts;
+  - a daily report email with a CSV attachment.
+- **Not built yet:** the HostGator deployment.
 
 - Architecture and risks: [docs/architecture.md](docs/architecture.md)
 - API contract (frontend ↔ backend): [docs/api-contract.md](docs/api-contract.md)
