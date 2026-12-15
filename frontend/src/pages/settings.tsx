@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { Loader2, Pencil, PlugZap } from 'lucide-react'
+import { Loader2, Pencil, PlugZap, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -79,14 +79,14 @@ const mailboxSchema = z.object({
   project_id: z.number().nullable(),
   email_address: z.email('Enter a valid email address.'),
   smtp: z.object({
-    hostname: z.string().trim().min(3).max(253),
+    hostname: z.string().trim().min(3, 'Enter the server name, e.g. mail.yourdomain.com.').max(253),
     port: z.number().int(),
     encryption: z.enum(['ssl', 'starttls']),
     username: z.string().trim().min(1, 'Required.'),
     password: z.string().optional().nullable(),
   }),
   imap: z.object({
-    hostname: z.string().trim().min(3).max(253),
+    hostname: z.string().trim().min(3, 'Enter the server name, e.g. mail.yourdomain.com.').max(253),
     port: z.number().int(),
     encryption: z.enum(['ssl', 'starttls']),
     username: z.string().trim().min(1, 'Required.'),
@@ -94,16 +94,24 @@ const mailboxSchema = z.object({
   }),
 })
 
-function MailboxDialog({ box, open, onOpenChange }: { box: MonitoringMailbox; open: boolean; onOpenChange: (o: boolean) => void }) {
+const NEW_MAILBOX: MonitoringMailboxInput = {
+  project_id: null,
+  email_address: '',
+  smtp: { hostname: '', port: 465, encryption: 'ssl', username: '', password: '' },
+  imap: { hostname: '', port: 993, encryption: 'ssl', username: '', password: '' },
+}
+
+/** Edits a mailbox, or creates the shared one when box is null. */
+function MailboxDialog({ box, open, onOpenChange }: { box: MonitoringMailbox | null; open: boolean; onOpenChange: (o: boolean) => void }) {
   const qc = useQueryClient()
   const strip = ({ password_set: _ignored, ...rest }: MonitoringMailbox['smtp']) => ({ ...rest, password: '' })
   const form = useForm<MonitoringMailboxInput>({
     resolver: zodResolver(mailboxSchema),
-    values: { project_id: box.project_id, email_address: box.email_address, smtp: strip(box.smtp), imap: strip(box.imap) },
+    values: box ? { project_id: box.project_id, email_address: box.email_address, smtp: strip(box.smtp), imap: strip(box.imap) } : NEW_MAILBOX,
   })
   const save = useMutation({
     mutationFn: (v: MonitoringMailboxInput) =>
-      settings.saveMailbox(box.id, { ...v, smtp: { ...v.smtp, password: v.smtp.password || null }, imap: { ...v.imap, password: v.imap.password || null } }),
+      settings.saveMailbox(box?.id ?? null, { ...v, smtp: { ...v.smtp, password: v.smtp.password || null }, imap: { ...v.imap, password: v.imap.password || null } }),
     onSuccess: () => {
       toast.success('Monitoring mailbox saved', { description: 'Run the connection test to confirm it works.' })
       qc.invalidateQueries({ queryKey: ['settings', 'mailboxes'] })
@@ -118,14 +126,29 @@ function MailboxDialog({ box, open, onOpenChange }: { box: MonitoringMailbox; op
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
-        <form onSubmit={form.handleSubmit((v) => save.mutate(v))} noValidate className="space-y-4">
+        <form
+          onSubmit={form.handleSubmit((v) => {
+            // A new mailbox has no stored password to fall back on.
+            const missing = box ? [] : (['smtp', 'imap'] as const).filter((k) => !v[k].password)
+            missing.forEach((k) => form.setError(`${k}.password`, { message: 'Enter the mailbox password.' }))
+            if (!missing.length) save.mutate(v)
+          })}
+          noValidate
+          className="space-y-4"
+        >
           <DialogHeader>
             <DialogTitle>Monitoring mailbox</DialogTitle>
             <DialogDescription>
               The mailbox that receives outgoing tests and sends incoming ones. Prefer one hosted with a different provider than the employee mailboxes.
             </DialogDescription>
           </DialogHeader>
-          <TextField control={form.control} name="email_address" label="Email address" type="email" />
+          <TextField
+            control={form.control}
+            name="email_address"
+            label="Email address"
+            type="email"
+            description="A mailbox used only by this platform: test messages are sent to it and deleted from it. Never an employee's mailbox."
+          />
           <div className="grid gap-4 md:grid-cols-2">
             {(['smtp', 'imap'] as const).map((k) => (
               <div key={k} className="space-y-3 rounded-lg border p-3">
@@ -142,7 +165,7 @@ function MailboxDialog({ box, open, onOpenChange }: { box: MonitoringMailbox; op
                   label="Password"
                   type="password"
                   autoComplete="new-password"
-                  description={box[k].password_set ? 'Leave empty to keep the stored password.' : 'Required.'}
+                  description={box?.[k].password_set ? 'Leave empty to keep the stored password.' : 'Required.'}
                 />
               </div>
             ))}
@@ -232,13 +255,36 @@ export function SettingsPage() {
               ) : boxes.isError ? (
                 <ErrorState error={boxes.error} onRetry={() => boxes.refetch()} />
               ) : (
-                boxes.data.map((b) => <MailboxCard key={b.id} box={b} editable={editable} />)
+                <>
+                  {boxes.data.map((b) => (
+                    <MailboxCard key={b.id} box={b} editable={editable} />
+                  ))}
+                  {!boxes.data.some((b) => b.project_id === null) && <AddMailbox empty={boxes.data.length === 0} />}
+                </>
               )}
             </CardContent>
           </Card>
         )}
       </div>
     </>
+  )
+}
+
+function AddMailbox({ empty }: { empty: boolean }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="rounded-xl border border-dashed p-4">
+      {empty && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          No monitoring mailbox yet, so every test ends inconclusive. Add a mailbox that belongs to this platform: employee accounts send
+          their outgoing test to it, and it sends the incoming test to them.
+        </p>
+      )}
+      <Button size="sm" onClick={() => setOpen(true)}>
+        <Plus /> Add monitoring mailbox
+      </Button>
+      <MailboxDialog box={null} open={open} onOpenChange={setOpen} />
+    </div>
   )
 }
 
