@@ -21,6 +21,10 @@ php artisan serve                  # http://127.0.0.1:8000
 Then `cd ../frontend && npm run dev`: the dashboard on http://localhost:5173 proxies `/api` to
 port 8000.
 
+Locally, emails (invitations, password resets, alerts) are not sent: they are written to
+`storage/logs/mail.log`, links included. There is no cron, so after **Run test** run one
+pass by hand: `php artisan ehm:tick --seconds=60`.
+
 ## Tests
 
 ```sh

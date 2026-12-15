@@ -112,7 +112,8 @@ class AuthController
         if (! $done) {
             throw new ApiException(422, 'invalid_token', 'This link is invalid or has expired. Request a new one from the sign-in page, or ask an administrator.');
         }
-        Audit::log($request, 'auth.password_set', $done);
+        // The link's holder acted, not whoever may be signed in on this browser.
+        Audit::log($request, 'auth.password_set', $done, actor: $done);
 
         return response()->json(['message' => 'Password set. You can sign in now.']);
     }

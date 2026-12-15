@@ -8,10 +8,11 @@ use Illuminate\Http\Request;
 
 final class Audit
 {
-    public static function log(Request $request, string $action, ?Model $subject = null, array $metadata = []): void
+    /** $actor: who did it, when that is not the signed-in user (e.g. a password set from an emailed link). */
+    public static function log(Request $request, string $action, ?Model $subject = null, array $metadata = [], ?Model $actor = null): void
     {
         AuditLog::create([
-            'user_id' => $request->user()?->id,
+            'user_id' => $actor?->getKey() ?? $request->user()?->id,
             'action' => $action,
             'subject_type' => $subject ? class_basename($subject) : null,
             'subject_id' => $subject?->getKey(),

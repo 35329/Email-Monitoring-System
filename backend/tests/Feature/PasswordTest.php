@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -58,6 +59,18 @@ class PasswordTest extends TestCase
         $this->assertTrue(Hash::check('brand-new-password-9', $user->fresh()->password));
         $this->assertSame(0, DB::table('sessions')->where('user_id', $user->id)->count());
         $this->postJson('/api/v1/auth/set-password', $body)->assertStatus(422)->assertJsonPath('error.code', 'invalid_token');
+    }
+
+    public function test_password_set_is_credited_to_the_links_user_not_whoever_is_signed_in(): void
+    {
+        $admin = User::create(['full_name' => 'Admin', 'email' => 'admin@example.com', 'password' => 'synthetic-password-1', 'is_super_admin' => true]);
+        $user = User::create(['full_name' => 'A', 'email' => 'a@example.com', 'password' => 'synthetic-password-1']);
+        $token = Password::broker()->createToken($user);
+
+        $this->actingAs($admin)->postJson('/api/v1/auth/set-password', ['email' => 'a@example.com', 'token' => $token,
+            'password' => 'brand-new-password-9', 'password_confirmation' => 'brand-new-password-9'])->assertOk();
+        $entry = AuditLog::where('action', 'auth.password_set')->firstOrFail();
+        $this->assertSame([$user->id, $user->id], [$entry->user_id, $entry->subject_id]);
     }
 
     public function test_reset_links_expire_after_an_hour_but_invitations_last_longer(): void

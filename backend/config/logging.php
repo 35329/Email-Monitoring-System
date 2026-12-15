@@ -65,6 +65,14 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // MAIL_MAILER=log (local development): every email, readable in full. The "log" mailer
+        // writes at debug level, which LOG_LEVEL=info would otherwise drop.
+        'mail' => [
+            'driver' => 'single',
+            'path' => storage_path('logs/mail.log'),
+            'level' => 'debug',
+        ],
+
         'daily' => [
             'driver' => 'daily',
             'path' => storage_path('logs/laravel.log'),
