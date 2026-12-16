@@ -121,6 +121,42 @@ final class ImapClient
         return $byFlag ?: $byName;
     }
 
+    /** The Sent folder: the \Sent special-use flag, else a name match, else "Sent". */
+    public function sentFolder(): string
+    {
+        $byName = null;
+        foreach ($this->run('LIST "" "*"', 'imap_list') as $line) {
+            if (! preg_match('/^\* LIST \(([^)]*)\) (?:NIL|"(?:[^"\\\\]|\\\\.)*") (.+)$/i', $line, $m) || stripos($m[1], '\\Noselect') !== false) {
+                continue;
+            }
+            $name = $this->unquote(trim($m[2]));
+            if (stripos($m[1], '\\Sent') !== false) {
+                return $name;
+            }
+            if ($byName === null && preg_match('/(^|[.\/])sent( (items|mail|messages))?$/i', $name)) {
+                $byName = $name;
+            }
+        }
+
+        return $byName ?? 'Sent';
+    }
+
+    /**
+     * Adds one new message to a folder, flagged as read (RFC 3501 APPEND). Used only for the
+     * opt-in "save a copy in Sent" of our own test message: it cannot touch existing mail.
+     */
+    public function append(string $folder, string $message): void
+    {
+        $tag = $this->nextTag();
+        $this->write("{$tag} APPEND {$this->quote($folder)} (\\Seen) {".strlen($message)."}\r\n", 'imap_append');
+        $cont = $this->readLine('imap_append');
+        if (! str_starts_with($cont, '+')) {
+            $this->fail('imap_append', 'imap_no', Failure::sanitize($cont));
+        }
+        $this->write($message."\r\n", 'imap_append');
+        $this->collect($tag, 'imap_append');
+    }
+
     /**
      * UIDs of messages carrying our test ID (header, or subject as a fallback for servers
      * that do not index custom headers). The search runs on the server.

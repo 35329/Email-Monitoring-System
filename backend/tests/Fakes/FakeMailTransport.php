@@ -70,6 +70,21 @@ final class FakeMailTransport implements MailTransport
         $this->mail[$to][] = ['test_id' => $testId, 'folder' => $folder, 'received_at' => CarbonImmutable::now('UTC'), 'bounce' => null];
     }
 
+    /** @var list<array{user: string, test_id: string}> copies saved in a Sent folder */
+    public array $sentCopies = [];
+
+    /** @var array<string, Failure> IMAP login name => failure on saveSentCopy */
+    public array $sentCopyFailures = [];
+
+    public function saveSentCopy(Endpoint $imap, string $message): void
+    {
+        if (isset($this->sentCopyFailures[$imap->username])) {
+            throw new MailFailure($this->sentCopyFailures[$imap->username]);
+        }
+        preg_match('/^X-EHM-Test-Id: (\S+)/m', $message, $m);
+        $this->sentCopies[] = ['user' => $imap->username, 'test_id' => $m[1]];
+    }
+
     public function verify(Endpoint $smtp, Endpoint $imap): void
     {
         if (isset($this->verifyFailures[$smtp->username])) {

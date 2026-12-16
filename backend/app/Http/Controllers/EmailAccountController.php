@@ -83,6 +83,7 @@ class EmailAccountController
             'connection_timeout_s' => ['required', 'integer', 'between:5,120'],
             'delivery_timeout_s' => ['required', 'integer', 'between:30,1800'],
             'is_active' => ['required', 'boolean'],
+            'save_sent_copy' => ['sometimes', 'boolean'],
         ] + ServerSettings::rules(passwordRequired: $account === null));
         ServerSettings::checkPorts($data);
 
@@ -103,7 +104,7 @@ class EmailAccountController
     {
         $account->fill(collect($data)->only([
             'project_id', 'employee_id', 'email_address', 'provider', 'provider_label',
-            'connection_timeout_s', 'delivery_timeout_s', 'is_active',
+            'connection_timeout_s', 'delivery_timeout_s', 'is_active', 'save_sent_copy',
         ])->all());
         ServerSettings::apply($account, $data, 'email_account', app(CredentialCipher::class));
     }

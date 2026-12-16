@@ -82,7 +82,7 @@ function applyAccountInput(target: EmailAccount, input: EmailAccountInput) {
     project_id: project.id, project_name: project.name, employee_id: employee.id, employee_name: employee.full_name,
     department: employee.department, email_address: input.email_address, provider: input.provider,
     provider_label: input.provider_label ?? null, connection_timeout_s: input.connection_timeout_s,
-    delivery_timeout_s: input.delivery_timeout_s, is_active: input.is_active, updated_at: nowIso(),
+    delivery_timeout_s: input.delivery_timeout_s, is_active: input.is_active, save_sent_copy: input.save_sent_copy, updated_at: nowIso(),
   })
   for (const proto of ['smtp', 'imap'] as const) {
     const { password, ...rest } = input[proto]

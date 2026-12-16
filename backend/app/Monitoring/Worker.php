@@ -243,7 +243,11 @@ final class Worker
                     $this->accountEndpoint($account, 'imap'); // must be able to look for it before sending
                     $smtp = $this->mailboxEndpoint($mailbox, 'smtp');
                 }
-                $sent = $this->transport->send($smtp, $from, $to, TestMessage::build($testId, $from, $to, $d, $now));
+                $raw = TestMessage::build($testId, $from, $to, $d, $now);
+                $sent = $this->transport->send($smtp, $from, $to, $raw);
+                if ($d === 'outgoing' && $account->save_sent_copy) {
+                    $this->saveSentCopy($account, $raw, $testId);
+                }
                 $event->update([
                     'delivery_status' => 'DELIVERY_PENDING', 'message_id' => '<'.strtolower($testId).'@'.substr(strrchr($from, '@'), 1).'>',
                     'smtp_response_code' => substr($sent->code, 0, 3), 'enhanced_status_code' => $sent->enhanced,
@@ -281,6 +285,19 @@ final class Worker
         $this->finalize($job);
 
         return true;
+    }
+
+    /** Opt-in copy in the account's Sent folder. Best effort: it never changes the test result. */
+    private function saveSentCopy(EmailAccount $account, string $raw, string $testId): void
+    {
+        try {
+            $this->transport->saveSentCopy($this->accountEndpoint($account, 'imap'), $raw);
+        } catch (Throwable $e) {
+            Log::warning('Could not save the test message in the Sent folder', [
+                'email_account_id' => $account->id, 'test_id' => $testId,
+                'reason' => $e instanceof MailFailure ? $e->failure->kind.' '.$e->failure->stage : class_basename($e),
+            ]);
+        }
     }
 
     // ------------------------------------------------------------------ check phase

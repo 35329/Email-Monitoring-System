@@ -156,6 +156,7 @@ export interface EmailAccount {
   connection_timeout_s: number
   delivery_timeout_s: number
   is_active: boolean
+  save_sent_copy: boolean
   incoming_status: DirectionStatus
   outgoing_status: DirectionStatus
   overall_status: OverallStatus
@@ -178,6 +179,7 @@ export interface EmailAccountInput {
   connection_timeout_s: number
   delivery_timeout_s: number
   is_active: boolean
+  save_sent_copy: boolean
 }
 
 export interface ProviderPreset {

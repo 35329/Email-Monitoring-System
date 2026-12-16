@@ -110,6 +110,7 @@ final class Present
             'connection_timeout_s' => $a->connection_timeout_s,
             'delivery_timeout_s' => $a->delivery_timeout_s,
             'is_active' => $a->is_active,
+            'save_sent_copy' => $a->save_sent_copy,
             'incoming_status' => $a->incoming_status,
             'outgoing_status' => $a->outgoing_status,
             'overall_status' => $a->overall_status,

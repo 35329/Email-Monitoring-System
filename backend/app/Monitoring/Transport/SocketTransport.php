@@ -48,6 +48,18 @@ final class SocketTransport implements MailTransport
         }
     }
 
+    public function saveSentCopy(Endpoint $imap, string $message): void
+    {
+        $client = new ImapClient($this->connector);
+        try {
+            $client->open($imap);
+            $client->login($imap->username, (string) $imap->password);
+            $client->append($client->sentFolder(), $message);
+        } finally {
+            $client->logout();
+        }
+    }
+
     public function openMailbox(Endpoint $imap, bool $writable): Mailbox
     {
         $client = new ImapClient($this->connector);

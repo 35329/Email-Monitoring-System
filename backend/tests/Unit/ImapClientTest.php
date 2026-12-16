@@ -24,6 +24,21 @@ class ImapClientTest extends TestCase
         return [$client, $stream];
     }
 
+    public function test_sent_copy_is_appended_as_read_to_the_special_use_sent_folder(): void
+    {
+        [$client, $stream] = $this->open([
+            '* LIST (\\HasNoChildren) "." "INBOX.Drafts"', '* LIST (\\HasNoChildren \\Sent) "." "INBOX.Sent"', 'E002 OK',
+            '+ go ahead', 'E003 OK [APPENDUID 1 9] done',
+        ]);
+        $message = "Subject: test\r\n\r\nbody\r\n";
+        $this->assertSame('INBOX.Sent', $client->sentFolder());
+        $client->append('INBOX.Sent', $message);
+
+        $this->assertStringContainsString('E003 APPEND "INBOX.Sent" (\\Seen) {'.strlen($message)."}\r\n".$message."\r\n", $stream->written);
+        $this->assertStringNotContainsString('STORE', $stream->written);
+        $this->assertStringNotContainsString('SELECT', $stream->written);
+    }
+
     public function test_employee_mailbox_is_examined_read_only_and_only_dates_are_fetched(): void
     {
         [$client, $stream] = $this->open([

@@ -100,6 +100,29 @@ class MonitoringEngineTest extends TestCase
         $this->assertSame([], array_values($this->mail->mail['monitor@example.com'] ?? []), 'our own test message was cleaned up');
     }
 
+    public function test_sent_copy_is_saved_only_when_the_account_opts_in(): void
+    {
+        $account = $this->account($this->project);
+        $this->runTest($account);
+        $this->assertSame([], $this->mail->sentCopies, 'off by default: nothing is written to the employee mailbox');
+
+        $account->update(['save_sent_copy' => true]);
+        $this->runTest($account);
+        $outgoing = DeliveryEvent::where('direction', 'outgoing')->latest('id')->firstOrFail();
+        $this->assertSame([['user' => $account->imap_username, 'test_id' => $outgoing->test_id]], $this->mail->sentCopies);
+    }
+
+    public function test_failing_to_save_the_sent_copy_does_not_change_the_result(): void
+    {
+        $account = $this->account($this->project);
+        $account->update(['save_sent_copy' => true]);
+        $this->mail->sentCopyFailures[$account->imap_username] = new Failure('IMAP', 'imap_append', 'imap_no', 'TRYCREATE', null, 'NO [TRYCREATE] no such folder');
+        $result = $this->runTest($account);
+
+        $this->assertSame('HEALTHY', $result->overall_status);
+        $this->assertSame([], $this->mail->sentCopies);
+    }
+
     public function test_smtp_250_without_arrival_is_never_a_pass(): void
     {
         $account = $this->account($this->project, ['delivery_timeout_s' => 60]);

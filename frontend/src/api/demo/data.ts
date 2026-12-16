@@ -178,6 +178,7 @@ employees.forEach((emp, i) => {
       connection_timeout_s: 20,
       delivery_timeout_s: 300,
       is_active: emp.status === 'active',
+      save_sent_copy: false,
       incoming_status: incoming,
       outgoing_status: outgoing,
       overall_status: isNew ? 'UNKNOWN' : overallFrom(incoming, outgoing),

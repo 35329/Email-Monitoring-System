@@ -58,6 +58,7 @@ function makeSchema(isNew: boolean) {
     connection_timeout_s: z.number().int().min(5, 'At least 5 seconds.').max(60, 'At most 60 seconds.'),
     delivery_timeout_s: z.number().int().min(60, 'At least 60 seconds.').max(3600, 'At most 1 hour.'),
     is_active: z.boolean(),
+    save_sent_copy: z.boolean(),
   })
 }
 
@@ -83,6 +84,7 @@ function emptyValues(projectId: number): EmailAccountInput {
     connection_timeout_s: 20,
     delivery_timeout_s: 300,
     is_active: true,
+    save_sent_copy: false,
   }
 }
 
@@ -99,6 +101,7 @@ function fromAccount(a: EmailAccount): EmailAccountInput {
     connection_timeout_s: a.connection_timeout_s,
     delivery_timeout_s: a.delivery_timeout_s,
     is_active: a.is_active,
+    save_sent_copy: a.save_sent_copy,
   }
 }
 
@@ -245,6 +248,13 @@ function AccountForm({ account, presets, initialProjectId }: { account: EmailAcc
           <TextField control={form.control} name="connection_timeout_s" label="Connection timeout (seconds)" type="number" />
           <TextField control={form.control} name="delivery_timeout_s" label="Delivery wait (seconds)" type="number" description="How long to wait for the test message to arrive before it counts as delayed." />
           <SwitchField control={form.control} name="is_active" label="Monitor this account" />
+          <SwitchField
+            control={form.control}
+            name="save_sent_copy"
+            label="Save outgoing tests in Sent"
+            description="Adds a copy of each outgoing test email to this mailbox's Sent folder, marked as read, so you can see it there. Off by default: otherwise nothing in this mailbox is ever changed."
+            className="md:col-span-3"
+          />
         </CardContent>
       </Card>
 
