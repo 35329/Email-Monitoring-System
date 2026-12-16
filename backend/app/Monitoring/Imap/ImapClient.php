@@ -143,7 +143,11 @@ final class ImapClient
     /** @return int[] */
     private function search(string $criteria): array
     {
-        foreach ($this->run('UID SEARCH '.$criteria, 'imap_search') as $line) {
+        // Only recent mail: test messages are never older than the 24-hour late-arrival window,
+        // and an unbounded header search on a large mailbox (Gmail with years of mail) can take
+        // longer than the connection timeout. SINCE has day precision, so 2 days covers time zones.
+        $since = gmdate('j-M-Y', time() - 2 * 86400);
+        foreach ($this->run("UID SEARCH SINCE {$since} {$criteria}", 'imap_search') as $line) {
             if (preg_match('/^\* SEARCH\b(.*)$/i', $line, $m)) {
                 return array_map('intval', preg_split('/\s+/', trim($m[1]), -1, PREG_SPLIT_NO_EMPTY) ?: []);
             }

@@ -40,7 +40,7 @@ class ImapClientTest extends TestCase
         $this->assertStringContainsString('EXAMINE "INBOX"', $stream->written);
         $this->assertStringNotContainsString('SELECT', $stream->written);
         $this->assertStringNotContainsString('BODY', $stream->written);
-        $this->assertStringContainsString('UID SEARCH OR HEADER X-EHM-Test-Id "IN-1-20261214-abc"', $stream->written);
+        $this->assertMatchesRegularExpression('/UID SEARCH SINCE \\d{1,2}-[A-Z][a-z]{2}-\\d{4} OR HEADER X-EHM-Test-Id "IN-1-20261214-abc"/', $stream->written);
 
         // Nothing can be changed or read in a read-only mailbox, even by mistake.
         $this->expectException(LogicException::class);
