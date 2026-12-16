@@ -131,7 +131,9 @@ final class ImapClient
     {
         $q = $this->quote($testId);
 
-        return $this->search("OR HEADER X-EHM-Test-Id {$q} SUBJECT {$q}");
+        // Two plain searches, not one OR: Gmail answers each in under a second but takes
+        // 30+ seconds on the combined OR, which runs past the connection timeout.
+        return $this->search("HEADER X-EHM-Test-Id {$q}") ?: $this->search("SUBJECT {$q}");
     }
 
     /** UIDs of messages whose text mentions the test ID (bounces in the monitoring mailbox). */
