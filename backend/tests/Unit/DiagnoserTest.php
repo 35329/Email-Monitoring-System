@@ -65,6 +65,19 @@ class DiagnoserTest extends TestCase
         $this->assertSame(['MONITORING_INFRASTRUCTURE_FAILURE', 'INCONCLUSIVE', 'INCONCLUSIVE'], [$d['category'], $d['status'], $d['certainty']]);
     }
 
+    public function test_wording_follows_the_failing_server_not_the_test_direction(): void
+    {
+        $smtpAuth = new Failure('SMTP', 'auth', 'smtp_reply', '535', '5.7.8', '535 authentication failed');
+        $imapAuth = new Failure('IMAP', 'imap_login', 'imap_no', 'AUTHENTICATIONFAILED', null, 'NO [AUTHENTICATIONFAILED] Invalid credentials');
+        $d = new Diagnoser;
+
+        // The incoming test sends from the monitoring mailbox: an SMTP failure there is a sending problem.
+        $this->assertStringContainsString('cannot send email', $d->diagnose($smtpAuth, 'incoming', 'monitoring')['explanation']);
+        $imap = $d->diagnose($imapAuth, 'outgoing', 'monitoring')['explanation'];
+        $this->assertStringContainsString('incoming mail server (IMAP) rejected', $imap);
+        $this->assertStringNotContainsString('cannot send', $imap);
+    }
+
     public function test_bounce_report_parsing(): void
     {
         $b = Bounce::parse("Reporting-MTA: dns; mx.example.com\nStatus: 5.1.1\nDiagnostic-Code: smtp; 550 5.1.1 <x@example.com>: Recipient address rejected: User unknown\n");

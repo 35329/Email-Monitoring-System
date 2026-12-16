@@ -98,7 +98,14 @@ final class Diagnoser
 
     private function classify(Failure $f, string $direction): array
     {
-        $cannot = $direction === 'outgoing' ? 'This mailbox cannot send email' : 'This mailbox cannot receive email';
+        // Follow the server that failed, not the test direction: the incoming test also needs the
+        // monitoring mailbox's SMTP, and a failure there is a sending problem.
+        $sends = match ($f->protocol) {
+            'SMTP' => true,
+            'IMAP' => false,
+            default => $direction === 'outgoing',
+        };
+        $cannot = $sends ? 'This mailbox cannot send email' : 'This mailbox cannot receive email';
         $code = (int) ($f->code ?? 0);
         $enh = $f->enhanced ?? '';
         $text = strtolower($f->response ?? '');
