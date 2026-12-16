@@ -95,6 +95,18 @@ Artisan::command('ehm:tick {--seconds= : Time budget for this pass}', function (
     return 0;
 })->purpose('Run one monitoring pass (schedule, send, check, record)');
 
+// Local development stand-in for cron: runs ehm:tick every EHM_CRON_INTERVAL_MINUTES until
+// stopped (Ctrl+C). On a server, use the cron job instead (docs/deployment.md).
+Artisan::command('ehm:work', function () {
+    $interval = max(1, (int) config('ehm.cron_interval_minutes')) * 60;
+    $this->info("Running a monitoring pass every {$interval} s. Stop with Ctrl+C.");
+    while (true) {
+        $started = time();
+        $this->call('ehm:tick');
+        sleep(max(1, $interval - (time() - $started)));
+    }
+})->purpose('Local only: run ehm:tick on a timer instead of cron');
+
 // A sending helper, started by ehm:tick when Settings allow more than one connection.
 // Sends queued tests until its time is up; the main pass checks the deliveries.
 Artisan::command('ehm:send {--seconds=300}', function () {

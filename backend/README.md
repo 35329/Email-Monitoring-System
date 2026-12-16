@@ -22,8 +22,10 @@ Then `cd ../frontend && npm run dev`: the dashboard on http://localhost:5173 pro
 port 8000.
 
 Locally, emails (invitations, password resets, alerts) are not sent: they are written to
-`storage/logs/mail.log`, links included. There is no cron, so after **Run test** run one
-pass by hand: `php artisan ehm:tick --seconds=60`.
+`storage/logs/mail.log`, links included. There is no cron; instead run
+`php artisan ehm:work`, which runs a pass every `EHM_CRON_INTERVAL_MINUTES` until you stop
+it (for every minute, set `EHM_CRON_INTERVAL_MINUTES=1` and `EHM_PASS_SECONDS=50` in `.env`).
+Or run one pass by hand: `php artisan ehm:tick --seconds=60`.
 
 ## Tests
 
@@ -80,6 +82,14 @@ Each pass (at most `EHM_PASS_SECONDS`, default 600) does the following:
 
 A MySQL `GET_LOCK` stops two passes from overlapping. A temporary failure (4xx, timeout) is
 retried after 5 minutes, up to `max_retries`. A wrong password is never retried.
+
+**How often.** The cron line decides how often passes run; set `EHM_CRON_INTERVAL_MINUTES`
+to match it (the dashboard and `ehm:doctor` use it) and keep `EHM_PASS_SECONDS` below it.
+HostGator shared hosting allows cron every 15 minutes at most. On a host that allows every
+minute, use `EHM_CRON_INTERVAL_MINUTES=1` and `EHM_PASS_SECONDS=50`: a pass then stops after
+50 s and open checks continue in the next one. Late-arrival re-checks of DELAYED messages
+stay at most every 15 minutes per message (`EHM_LATE_CHECK_MINUTES`), because each one is a
+mailbox login.
 
 **Capacity.** A pass sends in batches of `batch_size` for up to 60 % of its time, then
 checks deliveries; whatever is left continues in the next pass. With

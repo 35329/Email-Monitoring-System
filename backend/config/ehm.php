@@ -30,6 +30,8 @@ return [
         // One cron pass (php artisan ehm:tick) works at most this long. Keep it below the cron
         // interval and below the host's process time limit.
         'pass_seconds' => (int) env('EHM_PASS_SECONDS', 600),
+        // Re-check a DELAYED message for late arrival at most this often (one login each time).
+        'late_check_minutes' => (int) env('EHM_LATE_CHECK_MINUTES', 15),
         // Pause between IMAP checks for messages still on their way.
         'poll_seconds' => (int) env('EHM_POLL_SECONDS', 20),
         // Name sent in SMTP EHLO. Use the backend's public host name.

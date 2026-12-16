@@ -121,7 +121,10 @@ class MonitoringEngineTest extends TestCase
 
         $this->mail->deliver('monitor@example.com', $this->mail->testIds('OUT')[0]);
         $this->worker()->pass(5);
+        $this->assertSame('DELAYED', DeliveryEvent::where('direction', 'outgoing')->value('delivery_status'), 'not re-checked within 15 minutes, however often cron runs');
 
+        $this->travel(16)->minutes();
+        $this->worker()->pass(5);
         $event = DeliveryEvent::where('direction', 'outgoing')->firstOrFail();
         $this->assertSame('DELIVERED', $event->delivery_status);
         $this->assertStringContainsString('late', $event->error_summary);

@@ -292,8 +292,12 @@ final class Worker
         while (true) {
             $pending = DeliveryEvent::with('emailAccount')->where('delivery_status', 'DELIVERY_PENDING')->get();
             // Once per pass, also look for late arrivals of recent DELAYED messages (history only).
+            // At most every late_check_minutes per message, however often cron runs: each check is
+            // a mailbox login, and logging in every minute can get the server to block us.
             $late = $first ? DeliveryEvent::with('emailAccount')->where('delivery_status', 'DELAYED')
-                ->where('deadline_at', '>', now()->subHours((int) config('ehm.engine.late_arrival_hours', 24)))->whereNull('delivered_at')->limit(200)->get() : collect();
+                ->where('deadline_at', '>', now()->subHours((int) config('ehm.engine.late_arrival_hours', 24)))->whereNull('delivered_at')
+                ->where(fn ($q) => $q->whereNull('last_checked_at')->orWhere('last_checked_at', '<=', now()->subMinutes((int) config('ehm.engine.late_check_minutes', 15))))
+                ->limit(200)->get() : collect();
             $first = false;
             if ($pending->isEmpty() && $late->isEmpty()) {
                 break;
