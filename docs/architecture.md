@@ -46,11 +46,10 @@ Browser ──HTTPS──> app.<domain>  (Hostinger Business: static React build
 - **Flask + WSGI**, not FastAPI/ASGI (cPanel Passenger and CGI are WSGI).
 - **Standard library `smtplib`/`imaplib`** for mail. They are maintained with Python, verify
   TLS through `ssl.create_default_context()`, and need no extra dependency.
-- **Credentials:** Fernet (AES-128-CBC + HMAC, authenticated) from `cryptography`, key in an
-  environment variable outside the web root and outside the database. Fallback if R5 fails:
-  to be decided after the results; no home-made cryptography.
-- **Passwords:** Argon2id (`argon2-cffi`), fallback bcrypt; only if both fail, `hashlib.scrypt`
-  from the standard library (needs OpenSSL 1.1+).
+- **Credentials and passwords:** *(the Python plan here, Fernet and Argon2id, was not used;
+  the app was built in Laravel)*. Mailbox passwords use libsodium XChaCha20-Poly1305 with
+  `EHM_CREDENTIAL_KEY`, and user passwords use bcrypt: see the Laravel variant below and
+  [data-storage.md](data-storage.md).
 - **Delivery truth comes from IMAP**, never from SMTP 250. SMTP acceptance and mailbox arrival
   are separate columns and separate status steps.
 - **IMAP safety:** `SELECT ... readonly`/`EXAMINE`, `UID SEARCH HEADER Subject <test id>`,

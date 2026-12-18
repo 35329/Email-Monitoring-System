@@ -35,6 +35,7 @@ Laravel (PHP) + MySQL + cron on HostGator Baby. No VPS, cloud, Docker or queue s
 
 - Architecture and risks: [docs/architecture.md](docs/architecture.md)
 - API contract (frontend ↔ backend): [docs/api-contract.md](docs/api-contract.md)
+- Database, sign-in and how passwords are stored: [docs/data-storage.md](docs/data-storage.md)
 - How to run the checks: [deployment/compatibility/preflight-checks.md](deployment/compatibility/preflight-checks.md)
 
 ## Layout
