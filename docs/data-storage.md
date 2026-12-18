@@ -17,18 +17,19 @@ queue server, files for sessions, or browser storage.
 
 | | Live server | Local copy (a developer's PC) |
 |---|---|---|
-| Database | **MySQL** on the HostGator hosting | MySQL or MariaDB (MariaDB 11.4 was used) |
+| Database | **MySQL/MariaDB** on the hosting account (cPanel or Hostinger hPanel) | MySQL or MariaDB (MariaDB 11.4 was used) |
 | Host | `localhost`, as seen from the API on the same server | `127.0.0.1:3306` |
-| Database name | Created in cPanel → *MySQL Databases*. cPanel adds the account prefix, e.g. `cpuser_ehm` | `ehm` (automated tests use a separate `ehm_test`) |
+| Database name | Created in cPanel → *MySQL Databases* (or hPanel → *Databases*). The panel adds the account prefix, e.g. `cpuser_ehm` | `ehm` (automated tests use a separate `ehm_test`) |
 | Database user | Created in cPanel, given **ALL PRIVILEGES** on that database only | Any local user (`root` is fine locally) |
 | Connection settings | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` in the server's `backend/.env` | the same keys in the local `backend/.env` |
-| How to look inside | cPanel → **phpMyAdmin** | any MySQL client, e.g. `mysql -uroot ehm` |
+| How to look inside | cPanel or hPanel → **phpMyAdmin** | any MySQL client, e.g. `mysql -uroot ehm` |
 
 **Each installation has its own database.** Organizations, accounts, results and users added
 on a local copy are not on the live server, and the other way round.
 
-The tables are created by Laravel migrations (`backend/database/migrations/`), run by the
-deploy script or with `php artisan migrate`. Migrations only ever add things.
+The tables are created by Laravel migrations (`backend/database/migrations/`): by installer
+Step 2 on a no-SSH install ([deployment-single-domain.md](deployment-single-domain.md)), by the
+deploy script, or with `php artisan migrate`. Migrations only ever add things.
 
 ### Settings in `backend/.env` that decide where data goes
 
@@ -103,14 +104,14 @@ deploy script or with `php artisan migrate`. Migrations only ever add things.
 
 | Step | What happens | Code |
 |---|---|---|
-| Created | The first super admin is created on the server with `php artisan ehm:create-admin <email>`. It **asks for the password at the prompt** (at least 12 characters, typed twice, hidden) | `backend/routes/console.php` |
+| Created | The first super admin is created in **installer Step 3** (no-SSH install: a web form, only while no super admin exists), or with `php artisan ehm:create-admin <email>` over SSH. Both ask for the password (at least 12 characters, typed twice) and save only its hash | `deployment/single-domain/ehm-install.php`, `backend/routes/console.php` |
 | Other users | Invited from *User management*; they choose their own password through the invitation link | `AuthController::setPassword` |
 | Saved | Only a **bcrypt hash** (`BCRYPT_ROUNDS=12`) goes in `users.password`. A hash can't be turned back into the password, so **nobody, including the app, can read a user's password** | `User` model: `'password' => 'hashed'` |
 | Checked | At sign-in the typed password is hashed and compared with the stored hash | `AuthController` (`Hash::check`) |
 | Hidden | The `password` column is never included in any API response | `User` model: `$hidden` |
 
-There is **no seeder and no default password**. A fresh installation has no users until
-`ehm:create-admin` is run, so no password is ever written in the code or on GitHub.
+There is **no seeder and no default password**. A fresh installation has no users until the
+first super admin is created, so no password is ever written in the code or on GitHub.
 
 ### After signing in
 
@@ -139,8 +140,9 @@ The counters live in the `cache` table.
   emailed. On a local copy, emails aren't sent: they are written to
   `backend/storage/logs/mail.log`.
 - **Change your own password:** your name (top right) → *Change password*.
-- **No admin can sign in at all:** on the server, run `php artisan ehm:create-admin <new email>`
-  to create another super admin, then fix the old account from *User management*.
+- **No admin can sign in at all:** use *Forgot password?* (needs the alerts mailbox in `.env`
+  to work). With SSH, `php artisan ehm:create-admin <new email>` creates another super admin.
+  The installer can't do this: it only creates an admin while none exists.
 - Setting a new password signs that user out everywhere.
 
 ## 4. Mailbox passwords (monitored accounts and the monitoring mailbox)
@@ -193,8 +195,9 @@ On the live server:
 - it sits outside `public_html`, so it can't be downloaded from the website;
 - `APP_DEBUG=false`, so errors never show settings to visitors.
 
-**Keep a copy of `.env` in your password manager.** Run `php artisan config:cache` after every
-change to it.
+**Keep a copy of `.env` in your password manager.** Settings are read from a cache, so after
+every change rebuild it: `php artisan config:cache` with SSH; without SSH, run installer Step 4
+again, or delete `backend/bootstrap/cache/config.php` in File Manager.
 
 ## 6. How long data is kept
 
@@ -218,16 +221,17 @@ change to it.
 A database backup without the matching `EHM_CREDENTIAL_KEY` restores everything except the
 mailbox passwords.
 
-**Restore:** restore the database, put back the same `.env`, then run
-`php artisan config:cache`. See [deployment.md](deployment.md) for the full steps.
+**Restore:** restore the database, put back the same `.env`, then rebuild the settings cache
+(section 5). See [deployment.md](deployment.md) and
+[deployment-single-domain.md](deployment-single-domain.md) for the full steps.
 
 ## 8. Where to find things (quick reference)
 
 | I want to… | Go to |
 |---|---|
-| See the live data | cPanel → phpMyAdmin → the `…_ehm` database |
+| See the live data | cPanel/hPanel → phpMyAdmin → the `…_ehm` database |
 | Find the database name and login | Server's `backend/.env` (`DB_*`) |
-| Create the first admin | `php artisan ehm:create-admin <email>` on the server |
+| Create the first admin | Installer Step 3 (no SSH), or `php artisan ehm:create-admin <email>` |
 | Reset a forgotten dashboard password | *Forgot password?* on the sign-in page |
 | Change a mailbox password | *Email accounts* → the account → *Edit* (or *Settings → Monitoring mailbox*) |
 | Back up | cPanel → Backup (database) + password manager (`.env`) |
