@@ -14,6 +14,9 @@ and the API share one address, e.g. `https://emailmonitoring.example.com`:
  cron every 15 min: php ~/ehm/backend/artisan ehm:tick
 ```
 
+Once it is live, [production.md](production.md) covers running it: sign-in from any device,
+users, the database, health checks, updates and troubleshooting.
+
 Everything in [deployment.md](deployment.md) about the app still applies (preflight requirements,
 first setup and pilot, backups, troubleshooting). This guide replaces its sections 1–6, which
 assume two hosts and SSH. The code is the same; only the packaging differs.

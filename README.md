@@ -27,11 +27,13 @@ Laravel (PHP) + MySQL + cron on HostGator Baby. No VPS, cloud, Docker or queue s
   - incident-based alert emails (one when a problem starts, one when it is fixed);
   - provider-wide and monitoring-mailbox alerts;
   - a daily report email with a CSV attachment.
-- **Deployment:** ready, not yet done on the real hosting.
-  - `deployment/build-release.sh` builds the upload packages.
-  - `deployment/hostgator/deploy.sh` installs, updates and rolls back on HostGator.
-  - `php artisan ehm:doctor` checks the server.
-  - Step-by-step guide: [docs/deployment.md](docs/deployment.md).
+- **Deployment:** live, on one domain on shared hosting (Hostinger), installed without SSH.
+  - Running, checking, updating and fixing the live site: [docs/production.md](docs/production.md).
+  - Install on one domain without SSH: [docs/deployment-single-domain.md](docs/deployment-single-domain.md)
+    (`deployment/build-single-domain.sh` builds the packages).
+  - Install on two hosts with SSH: [docs/deployment.md](docs/deployment.md)
+    (`deployment/build-release.sh`, `deployment/hostgator/deploy.sh`).
+  - `php artisan ehm:doctor` (installer Step 4) checks the server.
 
 - Architecture and risks: [docs/architecture.md](docs/architecture.md)
 - API contract (frontend ↔ backend): [docs/api-contract.md](docs/api-contract.md)

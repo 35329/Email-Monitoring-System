@@ -1,5 +1,9 @@
 # Deployment: HostGator (API, database, cron) + Hostinger (dashboard)
 
+> The live site uses the one-domain, no-SSH setup instead:
+> [deployment-single-domain.md](deployment-single-domain.md). Running it once live:
+> [production.md](production.md).
+
 ```
  Browser ──https──> app.YOURDOMAIN.com   Hostinger Business: static dashboard (React build)
     │

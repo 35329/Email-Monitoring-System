@@ -1,5 +1,8 @@
 # Data storage: database, sign-in and credentials
 
+For running the live site (database access, backups, updates, health checks), see also
+[production.md](production.md).
+
 Where the Email Health Monitor keeps its data, how each kind of password is saved, and how to
 look after it. Covers both the live server and a local copy.
 
