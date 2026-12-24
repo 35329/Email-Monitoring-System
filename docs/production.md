@@ -48,7 +48,7 @@ Domain folder on the host (the web root)
                                    │
 MySQL database (on the host's database server, e.g. u123456789_ehm)
                                    ▲
-Cron, every 15 minutes: php ~/ehm/backend/artisan ehm:tick
+Cron, every minute (or as often as the host allows): PHP 8.3+ runs ~/ehm/backend/artisan ehm:tick
    └─► SMTP 465/587 + IMAP 993 (verified TLS) ──► employee mailboxes + the monitoring mailbox
 ```
 
@@ -57,7 +57,7 @@ Cron, every 15 minutes: php ~/ehm/backend/artisan ehm:tick
 | Dashboard | the domain's folder | React 19, TypeScript, Vite (built files only) |
 | API | `~/ehm/backend`, reached through `/api/v1/...` | Laravel 13, PHP 8.3+ (8.4 on the live host) |
 | Database | the host's MySQL/MariaDB | one database, 23 tables ([data-storage.md](data-storage.md)) |
-| Engine | same backend, started by cron | `php artisan ehm:tick` every 15 minutes |
+| Engine | same backend, started by cron | `php artisan ehm:tick`, every minute on Hostinger, every 15 on HostGator (section 4) |
 | Alert emails | the alerts mailbox in `.env` (`MAIL_*`) | SMTP over TLS |
 
 ---
@@ -155,21 +155,47 @@ decrypted, which is exactly what keeps a copied or stolen database harmless.
 
 | | Value |
 |---|---|
-| Cron job | every **15 minutes** (`*/15 * * * *`), the minimum on shared hosting |
-| Command | `php ~/ehm/backend/artisan ehm:tick` (full PHP 8.3+ path; the installer shows it) |
-| One pass | works up to **10 minutes** (`EHM_PASS_SECONDS=600`), checking for arrivals every 20 s |
+| Cron job | **every minute** (`* * * * *`) where the host allows it, e.g. Hostinger; HostGator shared hosting allows every **15 minutes** (`*/15 * * * *`) at most |
+| Command | see below. It must start with the full path of **PHP 8.3 or newer** |
+| One pass | works up to 50 seconds with `--seconds=50` (every minute), or up to **10 minutes** (`EHM_PASS_SECONDS=600`) with a 15-minute cron. Checks for arrivals every 20 s |
 | Overlap | impossible: a MySQL lock lets only one pass run at a time |
 | Daily tests | once a day per project, at its **monitoring time** (default 09:00 Asia/Karachi), started by the first pass at or after that time |
-| Manual tests | *Complete test* / *Run now* waits for the next pass: result in about **15–25 minutes** |
+| Manual tests | *Complete test* / *Run now* starts at once and checks for about a minute (`EHM_RUN_TESTS_NOW=true`, the default). If the email or bounce has not arrived by then, cron finishes the test |
 | Late emails | re-checked at most every 15 minutes, for 24 hours |
-| Log | `~/ehm/backend/storage/logs/cron.log` |
+| Log | the panel's cron output (Hostinger: *View Output*), or `~/ehm/backend/storage/logs/cron.log` if the command writes to it |
 
-If the host allows cron **every minute**, set the cron to `* * * * *` and put
-`EHM_CRON_INTERVAL_MINUTES=1` and `EHM_PASS_SECONDS=50` in `.env` (then rebuild the settings
-cache, section 6).
+**Hostinger** (*Advanced → Cron Jobs → Custom*, every minute, all on one line):
 
-**Is it running?** *Settings* shows the time of the last pass. If it is more than ~15 minutes
-old, check the cron job and `cron.log` (an old PHP version in the cron command is the usual cause).
+```
+/opt/alt/php84/usr/bin/php -d display_errors=1 /home/u123456789/domains/example.com/ehm/backend/artisan ehm:tick --seconds=50 2>&1
+```
+
+Use your own path to `ehm/backend` (File Manager shows it). **Don't use plain `php` or
+`/usr/bin/php` there:** cron can run an older PHP than the website does (8.2 instead of 8.4, for
+example), and then no pass ever runs.
+
+**HostGator** (*Cron Jobs → Once Per Fifteen Minutes*):
+
+```
+/opt/cpanel/ea-php83/root/usr/bin/php /home/CPUSER/ehm/backend/artisan ehm:tick >> /home/CPUSER/ehm/backend/storage/logs/cron.log 2>&1
+```
+
+Set `EHM_CRON_INTERVAL_MINUTES` in `.env` to match the cron (1 or 15), then rebuild the settings
+cache (section 6). This value is only what *Settings* displays and what the health checks expect:
+**it does not create or change the cron job.** Keep one `ehm:tick` job only.
+
+**Is it running?** *Settings* shows the time of the last pass. It should be 1–2 minutes old with
+a one-minute cron, or up to about 25 with a 15-minute one. A manual test also updates it, so look again
+a few minutes later. A pass that worked prints a line such as
+`scheduled_runs=0 claimed=0 finalized=0 …`; zeros only mean there was nothing to do.
+
+If the time keeps growing:
+
+1. Check that the cron list has an `ehm:tick` job for this app.
+2. Read its output. `require a PHP version ">= 8.3.0"` means the command starts with an old PHP:
+   change its first part to the PHP 8.3+ path.
+3. If `cron.log` is empty, that can be the same problem with the error hidden. Use the command
+   with `-d display_errors=1` and without `>> …cron.log`, then read the panel's output.
 
 ---
 
@@ -187,7 +213,7 @@ After installing, a super admin does this once, in the dashboard:
    email address as username, and its password in **both** password boxes.
    - Watch for browser autofill: it can put a saved personal login into these fields.
 4. **Project → Notifications:** who receives alerts and the daily report.
-5. **Pilot:** run **Complete test** on one account and wait for the next pass. It should show
+5. **Pilot:** run **Complete test** on one account and wait a few minutes. It should show
    **Healthy**. Only then add the rest.
 6. **Users:** invite the people who need access (section 2).
 
@@ -209,6 +235,8 @@ never the employee.
 | `MAIL_*` | the alerts mailbox |
 | `SESSION_SECURE_COOKIE=true` | cookie only over https |
 | `EHM_CRON_INTERVAL_MINUTES`, `EHM_PASS_SECONDS` | must match the cron (section 4) |
+| `EHM_RUN_TESTS_NOW` | optional, default `true`: manual tests start at once |
+| `EHM_KEEP_TEST_MESSAGES` | optional, default `true`: test emails stay in the monitoring mailbox; `false` removes them |
 
 The file is created by installer Step 1, sits outside the web root and is never in the
 packages or on GitHub.
@@ -271,7 +299,7 @@ only read public pages and never sign in.
 
 Inside the dashboard (signed in as super admin):
 
-- **Settings:** last monitoring pass less than ~15 minutes ago; monitoring mailbox **OK**.
+- **Settings:** last monitoring pass 1–2 minutes ago (up to about 25 with a 15-minute cron); monitoring mailbox **OK**.
 - **Overview / Monitoring:** recent runs finish; accounts show their status.
 - **Notifications:** alert emails show *Sent*, not *Failed*.
 - After an update, installer **Step 4** (`ehm:doctor`) must show no **FAIL**.
@@ -309,7 +337,7 @@ monitoring mailbox status, and whether alert emails are sent.
 | "Email or password is incorrect" | wrong password, or wrong account | *Forgot password?*; check for autofill |
 | "Too many sign-in attempts" | 5 wrong tries for this email (or 20 from this network) | wait 15 minutes |
 | Invitation / reset email never arrives | alerts mailbox in `.env` wrong | *Notifications* page shows the error; fix `MAIL_*`, rebuild cache |
-| Tests stay *Queued* | cron not running | *Settings* last pass; check the cron command and `cron.log` |
+| Tests stay *Queued* or *Running* | cron not running, often because of an old PHP in its command | *Settings* last pass, then "Is it running?" in section 4 |
 | Everything **Inconclusive** | monitoring mailbox wrong or refused | *Settings → Monitoring mailbox → Test connection*; Gmail needs an App Password |
 | One account **Failed**, "authentication" | that mailbox's saved password is wrong | *Edit* the account, type the password in both boxes |
 | Outgoing passes but "Delivered to spam" | the sending domain lacks DMARC (or SPF/DKIM) | add the DNS records in the domain's zone editor |
