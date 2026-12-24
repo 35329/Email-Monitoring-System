@@ -96,6 +96,34 @@ final class Diagnoser
         ];
     }
 
+    /**
+     * The recipient's mailbox is full, whether the server refused at once or the message bounced.
+     * The usual codes are 452/552 and x.2.2, but some servers only say it in words: cPanel answers
+     * "550 Mailbox is full / Blocks limit exceeded", which Gmail reports as 5.7.0. A full server
+     * disk (x.3.x) and a sending limit are different problems.
+     */
+    public static function isMailboxFull(Failure $f): bool
+    {
+        if ($f->protocol !== 'SMTP') {
+            return false;
+        }
+        $code = (int) $f->code;
+        $fullCode = in_array($code, [452, 552], true);
+        $enhanced = $f->enhanced ?? '';
+        $text = strtolower($f->response ?? '');
+
+        if (str_ends_with($enhanced, '.2.2') && ($fullCode || $f->kind === 'bounced') || ($code === 552 && $f->kind === 'bounced')) {
+            return true;
+        }
+        if (preg_match('/^[45]\.3\./', $enhanced) || preg_match('/system storage|\b(sending|daily|hourly)\b/', $text)) {
+            return false;
+        }
+
+        return $fullCode
+            ? preg_match('/quota|full|storage/', $text) === 1
+            : $code >= 400 && preg_match('/(mailbox|inbox) (is )?(full|over)|mailbox quota|over ?quota|quota (is )?(exceeded|full)|exceeded .{0,30}quota|out of storage|(blocks|inode) limit exceeded/', $text) === 1;
+    }
+
     private function classify(Failure $f, string $direction): array
     {
         // Follow the server that failed, not the test direction: the incoming test also needs the
@@ -128,11 +156,17 @@ final class Diagnoser
             ],
 
             // ---------------------------------------------------------------- delivery
+            self::isMailboxFull($f) => [
+                'category' => 'MAILBOX_FULL', 'certainty' => 'CONFIRMED', 'severity' => 'HIGH', 'confidence' => 'HIGH', 'retry' => false,
+                'explanation' => 'The receiving mailbox is full, so new email is refused.',
+                'causes' => ['The mailbox reached its storage quota'],
+                'action' => 'Free up space in the mailbox or raise its quota in the hosting panel.',
+            ],
             $f->kind === 'bounced' => [
-                'category' => $code === 552 || str_ends_with($enh, '.2.2') ? 'MAILBOX_FULL' : (preg_match('/^5\.1\./', $enh) ? 'MAILBOX_UNAVAILABLE' : 'DELIVERY_FAILURE'),
+                'category' => preg_match('/^5\.1\./', $enh) ? 'MAILBOX_UNAVAILABLE' : 'DELIVERY_FAILURE',
                 'certainty' => 'CONFIRMED', 'severity' => 'HIGH', 'confidence' => 'HIGH', 'retry' => false,
                 'explanation' => 'The test message was accepted by the sending server but then bounced back as undeliverable.',
-                'causes' => ['The recipient mailbox is full, disabled or missing', 'The receiving server rejected the message after accepting it'],
+                'causes' => ['The recipient mailbox is disabled or missing', 'The receiving server rejected the message after accepting it'],
                 'action' => 'Read the bounce reason below and fix the recipient mailbox in the hosting panel.',
             ],
             $f->kind === 'not_delivered' => [
@@ -216,12 +250,6 @@ final class Diagnoser
                 'causes' => ['The hourly sending limit was reached', 'Many connections in a short time'],
                 'action' => 'Wait and test again later. If it repeats daily, check the mailbox\'s sending volume and the provider\'s limits.',
             ],
-            $smtp && ($code === 452 || $code === 552) && (str_ends_with($enh, '.2.2') || preg_match('/quota|full|storage/', $text)) => [
-                'category' => 'MAILBOX_FULL', 'certainty' => 'CONFIRMED', 'severity' => 'HIGH', 'confidence' => 'HIGH', 'retry' => false,
-                'explanation' => 'The receiving mailbox is full, so new email is refused.',
-                'causes' => ['The mailbox reached its storage quota'],
-                'action' => 'Free up space in the mailbox or raise its quota in the hosting panel.',
-            ],
             $smtp && $f->stage === 'rcpt_to' && $code >= 500 && (preg_match('/^5\.1\.[0-6]/', $enh) || preg_match('/unknown|no such|does not exist|not found|invalid recipient|unrouteable/', $text)) => [
                 'category' => 'MAILBOX_UNAVAILABLE', 'certainty' => 'CONFIRMED', 'severity' => 'CRITICAL', 'confidence' => 'HIGH', 'retry' => false,
                 'explanation' => 'The recipient mailbox does not exist or is disabled on its mail server.',
@@ -272,14 +300,14 @@ final class Diagnoser
                 'action' => 'Wait and test again. If it repeats, reduce the number of connected apps.',
             ],
             $imap => [
-                'category' => 'IMAP_FAILURE', 'certainty' => $f->transient ? 'TEMPORARY' : 'SUSPECTED', 'severity' => 'MEDIUM', 'confidence' => 'MEDIUM', 'retry' => $f->transient,
+                'category' => 'IMAP_FAILURE', 'certainty' => $f->transient ? 'TEMPORARY' : 'SUSPECTED', 'severity' => 'MEDIUM', 'confidence' => 'MEDIUM', 'retry' => true,
                 'explanation' => 'The inbox could not be checked: the IMAP server returned an error ('.(self::OPERATIONS[$f->stage] ?? $f->stage).').',
                 'causes' => ['Temporary IMAP problem', 'An unusual server configuration'],
                 'action' => 'Run the test again. If it repeats, contact the mail provider with the response below.',
             ],
 
             default => [
-                'category' => 'UNKNOWN_ERROR', 'certainty' => 'SUSPECTED', 'severity' => 'MEDIUM', 'confidence' => 'LOW', 'retry' => $f->transient,
+                'category' => 'UNKNOWN_ERROR', 'certainty' => 'SUSPECTED', 'severity' => 'MEDIUM', 'confidence' => 'LOW', 'retry' => true,
                 'explanation' => 'The test failed for a reason the platform could not classify.',
                 'causes' => ['See the technical details below'],
                 'action' => 'Run the test again. If it repeats, share the technical details with the mail provider.',

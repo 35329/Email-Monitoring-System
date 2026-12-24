@@ -289,15 +289,27 @@ class AlertsTest extends TestCase
         $this->actingAs($this->superAdmin())->getJson('/api/v1/notifications')->assertOk()->assertJsonPath('meta.total', 1);
     }
 
+    /** 452 is also how a server says that its own disk is full: not the employee's mailbox. */
+    public function test_sending_server_out_of_space_is_not_blamed_on_the_employee(): void
+    {
+        $account = $this->account($this->project);
+        $this->mail->sendFailures['monitor@example.com'] = new Failure('SMTP', 'rcpt_to', 'smtp_reply', '452', '4.3.1', '452 4.3.1 Insufficient system storage', transient: true);
+        $this->test([$account], 'full');
+
+        $result = MonitoringResult::where('email_account_id', $account->id)->latest('id')->firstOrFail();
+        $this->assertSame('INCONCLUSIVE', $result->incoming_status);
+        $this->assertSame('MONITORING_INFRASTRUCTURE_FAILURE', Diagnostic::findOrFail($result->incoming_diagnostic_id)->category);
+    }
+
     /** The ways a mail server says "this mailbox is full". Dummy accounts, fake server replies. */
     #[DataProvider('fullMailboxReplies')]
     public function test_full_inbox_is_reported_and_alerted_as_mailbox_full(string $how, string $code, string $enhanced, string $text): void
     {
         $account = $this->account($this->project, ['email_address' => 'full.inbox@example.com']);
         if ($how === 'refused') {
-            $this->mail->sendFailures['monitor@example.com'] = new Failure('SMTP', 'rcpt_to', 'smtp_reply', $code, $enhanced, "{$code} {$enhanced} {$text}");
+            $this->mail->sendFailures['monitor@example.com'] = new Failure('SMTP', 'rcpt_to', 'smtp_reply', $code, $enhanced, "{$code} {$enhanced} {$text}", transient: $code < '500');
         } else {
-            $this->mail->bounce[$account->email_address] = "Status: {$enhanced}\nDiagnostic-Code: smtp; {$code} {$enhanced} {$text}";
+            $this->mail->bounce[$account->email_address] = "Status: {$enhanced}\nDiagnostic-Code: smtp; {$code} {$text}";
         }
         $this->test([$account], 'incoming');
 
@@ -315,8 +327,10 @@ class AlertsTest extends TestCase
     {
         return [
             'refused at once (552)' => ['refused', '552', '5.2.2', 'Mailbox full'],
+            'refused for now (452)' => ['refused', '452', '4.2.2', 'The recipient inbox is out of storage space'],
             'accepted, then bounced (552)' => ['bounced', '552', '5.2.2', 'Mailbox quota exceeded'],
             'accepted, then bounced (550 5.2.2)' => ['bounced', '550', '5.2.2', 'mailbox is full'],
+            'accepted, then bounced (cPanel: 550 with a policy code)' => ['bounced', '550', '5.7.0', 'Mailbox is full / Blocks limit exceeded / Inode limit exceeded'],
         ];
     }
 }

@@ -257,14 +257,17 @@ final class Worker
             } catch (MailFailure $x) {
                 $f = $x->failure->withRetryCount((int) $job->attempts);
                 // Incoming: our server failing is our problem; the employee's server refusing the
-                // recipient (5xx at RCPT/DATA) is the employee's.
+                // recipient (5xx at RCPT/DATA, or a full mailbox even with a 4xx) is the employee's.
+                $refused = in_array($f->stage, ['rcpt_to', 'data'], true);
+                $full = $refused && Diagnoser::isMailboxFull($f);
                 $side = $d === 'outgoing' || $f->kind === 'missing_password' || $f->kind === 'decrypt_failed'
-                    || (in_array($f->stage, ['rcpt_to', 'data'], true) && (int) $f->code >= 500) ? 'employee' : 'monitoring';
+                    || $full || ($refused && (int) $f->code >= 500) ? 'employee' : 'monitoring';
                 if ($f->kind === 'decrypt_failed') {
                     $side = 'monitoring';
                 }
                 $this->recordFailure($event, $d, $f, $side);
-                $onlyTransient = $onlyTransient && $f->transient;
+                // A full mailbox does not empty itself within minutes: report it now, no quick retry.
+                $onlyTransient = $onlyTransient && $f->transient && ! $full;
             }
         }
 
