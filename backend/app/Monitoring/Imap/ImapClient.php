@@ -178,6 +178,38 @@ final class ImapClient
         return $this->search('TEXT '.$this->quote($testId));
     }
 
+    /**
+     * Recent mail-system reports ("Address not found" and similar), newest first, with only the
+     * two headers that say which message each one answers. Bodies are not read here.
+     *
+     * @return array<int, string> uid => In-Reply-To and References headers
+     */
+    public function recentBounceHeaders(int $limit = 50): array
+    {
+        $this->requireWritable();
+        $uids = $this->search('FROM "mailer-daemon"');
+        rsort($uids);
+        $uids = array_slice($uids, 0, $limit);
+        if (! $uids) {
+            return [];
+        }
+        $headers = [];
+        $i = 0;
+        $lines = $this->run('UID FETCH '.implode(',', $uids).' (BODY.PEEK[HEADER.FIELDS (IN-REPLY-TO REFERENCES)])', 'imap_fetch', $literals);
+        foreach ($lines as $line) {
+            if (! str_contains($line, '{literal}')) {
+                continue;
+            }
+            $text = $literals[$i++] ?? '';
+            if (preg_match('/\bUID (\d+)/i', $line, $m)) {
+                $headers[(int) $m[1]] = $text;
+            }
+        }
+        krsort($headers);
+
+        return $headers;
+    }
+
     /** @return int[] */
     private function search(string $criteria): array
     {
@@ -208,11 +240,14 @@ final class ImapClient
         return null;
     }
 
-    /** First 4 KB of a message's text. Monitoring mailbox only (bounce reports). */
+    /**
+     * First 64 KB of a message's text. Monitoring mailbox only (bounce reports). Gmail puts the
+     * status code after a long HTML part and an icon, so a few KB are not enough.
+     */
     public function peekText(int $uid): string
     {
         $this->requireWritable();
-        $this->run("UID FETCH {$uid} (BODY.PEEK[TEXT]<0.4096>)", 'imap_fetch', $literals);
+        $this->run("UID FETCH {$uid} (BODY.PEEK[TEXT]<0.65536>)", 'imap_fetch', $literals);
 
         return implode("\n", $literals); // the text arrives as an IMAP literal
     }

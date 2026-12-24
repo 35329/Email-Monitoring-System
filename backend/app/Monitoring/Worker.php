@@ -382,10 +382,14 @@ final class Worker
                     } catch (MailFailure $x) {
                         if ($event->direction === 'outgoing') {
                             $this->checkFailed($event, $x->failure, 'monitoring');
+                        } else {
+                            Log::warning('Could not look for a bounce', ['test_id' => $event->test_id, 'reason' => $x->failure->kind.' '.$x->failure->stage]);
                         }
                     }
                 }
-                $session->cleanUp(); // our own test messages and bounces only
+                if (! config('ehm.engine.keep_test_messages', true)) {
+                    $session->cleanUp(); // our own test messages and bounces only
+                }
             } catch (MailFailure) {
                 // cleanup is best effort
             } finally {

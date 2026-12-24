@@ -10,6 +10,7 @@ use App\Models\Employee;
 use App\Models\MonitoringJob;
 use App\Models\MonitoringResult;
 use App\Models\Project;
+use App\Monitoring\RunSoon;
 use App\Monitoring\TestQueue;
 use App\Support\Access;
 use App\Support\ApiException;
@@ -63,7 +64,7 @@ class EmailAccountController
         return Listing::page($request, $query, [
             'email_address' => 'email_address', 'overall_status' => 'overall_status',
             'last_checked_at' => 'last_checked_at', 'created_at' => 'created_at', 'provider' => 'provider',
-        ], 'email_address', Present::emailAccount(...));
+        ], '-created_at', Present::emailAccount(...));
     }
 
     public function show(Request $request, int $id): array
@@ -208,11 +209,12 @@ class EmailAccountController
         $access->require($account->project, 'project_admin');
         $queued = TestQueue::account($account, $type);
         Audit::log($request, 'email_account.test_queued', $account, ['type' => $type, 'run_id' => $queued['run']->id]);
+        RunSoon::start();
 
         return response()->json([
             'run_id' => $queued['run']->id,
             'job_ids' => $queued['job_ids'],
-            'message' => 'Test queued. It runs at the next scheduler pass (every '.config('ehm.cron_interval_minutes').' minutes).',
+            'message' => RunSoon::message('Test'),
         ], 202);
     }
 }

@@ -75,7 +75,7 @@ class UserController
             $query->where('status', $status);
         }
 
-        return Listing::page($request, $query, ['full_name' => 'full_name', 'email' => 'email', 'created_at' => 'created_at', 'last_login_at' => 'last_login_at'], 'full_name', Present::user(...));
+        return Listing::page($request, $query, ['full_name' => 'full_name', 'email' => 'email', 'created_at' => 'created_at', 'last_login_at' => 'last_login_at'], '-created_at', Present::user(...));
     }
 
     public function show(Request $request, int $id): array

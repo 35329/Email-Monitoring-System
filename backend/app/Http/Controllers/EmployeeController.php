@@ -43,7 +43,7 @@ class EmployeeController
             }
         }
 
-        return Listing::page($request, $query, ['full_name' => 'full_name', 'department' => 'department', 'created_at' => 'created_at', 'status' => 'status'], 'full_name', Present::employee(...));
+        return Listing::page($request, $query, ['full_name' => 'full_name', 'department' => 'department', 'created_at' => 'created_at', 'status' => 'status'], '-created_at', Present::employee(...));
     }
 
     public function show(Request $request, int $id): array

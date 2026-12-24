@@ -11,6 +11,23 @@ use Tests\TestCase;
 
 class EmailAccountTest extends TestCase
 {
+    public function test_lists_show_the_newest_first(): void
+    {
+        $project = $this->project($this->org());
+        $older = $this->account($project, ['email_address' => 'zed@example.com']);
+        $newer = $this->account($project, ['email_address' => 'amy@example.com']);
+        $older->forceFill(['created_at' => now()->subDay()])->save();
+        $admin = $this->member('project_admin', project: $project);
+
+        $ids = $this->actingAs($admin)->getJson("/api/v1/email-accounts?project_id={$project->id}")->assertOk()->json('data.*.id');
+        $this->assertSame([$newer->id, $older->id], $ids, 'newest first, not alphabetical');
+        $this->assertSame([$newer->id, $older->id], $this->getJson('/api/v1/email-accounts?sort=email_address')->json('data.*.id'), 'A-Z still works when asked');
+
+        $this->employee($project);
+        $latest = $this->employee($project);
+        $this->assertSame($latest->id, $this->getJson("/api/v1/employees?project_id={$project->id}")->json('data.0.id'));
+    }
+
     public function test_passwords_are_write_only_and_encrypted(): void
     {
         $project = $this->project($this->org());

@@ -41,7 +41,7 @@ class OrganizationController
             $query->where('status', $status);
         }
 
-        return Listing::page($request, $query, ['name' => 'name', 'created_at' => 'created_at', 'status' => 'status'], 'name', Present::organization(...));
+        return Listing::page($request, $query, ['name' => 'name', 'created_at' => 'created_at', 'status' => 'status'], '-created_at', Present::organization(...));
     }
 
     public function show(Request $request, int $id): array

@@ -100,6 +100,18 @@ class MonitoringEngineTest extends TestCase
         $this->assertSame([], array_values($this->mail->mail['monitor@example.com'] ?? []), 'our own test message was cleaned up');
     }
 
+    public function test_test_messages_can_be_kept_in_the_monitoring_mailbox(): void
+    {
+        config(['ehm.engine.keep_test_messages' => true]);
+        $account = $this->account($this->project);
+        $this->runTest($account);
+
+        $this->assertSame('HEALTHY', $account->refresh()->overall_status);
+        $this->assertSame([], $this->mail->deleted, 'nothing is removed from any mailbox');
+        $this->assertCount(1, $this->mail->mail['monitor@example.com'], 'the outgoing test message stays in the monitoring inbox');
+        $this->assertCount(1, $this->mail->mail[$account->email_address], 'the incoming test message stays in the employee inbox');
+    }
+
     public function test_sent_copy_is_saved_only_when_the_account_opts_in(): void
     {
         $account = $this->account($this->project);

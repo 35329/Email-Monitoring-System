@@ -128,7 +128,7 @@ function UserDialog({ user, open, onOpenChange }: { user: User | null; open: boo
 export function UsersPage() {
   const { user: me, can } = useAuth()
   const qc = useQueryClient()
-  const { params, set } = useListParams({ sort: 'full_name' })
+  const { params, set } = useListParams({ sort: '-created_at' })
   const list = useQuery({ queryKey: ['users', params], queryFn: () => users.list(params) })
   const [editing, setEditing] = useState<User | null>(null)
   const [open, setOpen] = useState(false)

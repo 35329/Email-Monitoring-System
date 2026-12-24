@@ -38,7 +38,7 @@ class ProjectController
             }
         }
 
-        return Listing::page($request, $query, ['name' => 'projects.name', 'created_at' => 'projects.created_at', 'status' => 'projects.status', 'last_run_at' => 'projects.last_run_at'], 'name', Present::project(...));
+        return Listing::page($request, $query, ['name' => 'projects.name', 'created_at' => 'projects.created_at', 'status' => 'projects.status', 'last_run_at' => 'projects.last_run_at'], '-created_at', Present::project(...));
     }
 
     public function show(Request $request, int $id): array

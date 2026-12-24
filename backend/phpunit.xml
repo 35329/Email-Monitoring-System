@@ -32,6 +32,9 @@
         <env name="EHM_CREDENTIAL_KEY" value="LTIAOEQX3yLWepYdnMiT7wHZ+js7ukCGvaWKKw5qa/A="/>
         <env name="FRONTEND_URL" value="http://localhost:5173"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <!-- Manual tests wait for an explicit ehm:tick in the suite; RunSoonTest turns it on with a fake transport. -->
+        <env name="EHM_RUN_TESTS_NOW" value="false"/>
+        <env name="EHM_KEEP_TEST_MESSAGES" value="false"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
