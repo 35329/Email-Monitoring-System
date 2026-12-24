@@ -169,7 +169,7 @@ const routes: [string, RegExp, Handler][] = [
     })],
 
   // organizations, projects, employees, users
-  ['GET', /^\/organizations$/, (_m, p) => paginate(db.organizations, { sort: 'name', ...p })],
+  ['GET', /^\/organizations$/, (_m, p) => paginate(db.organizations, { sort: '-created_at', ...p })],
   ['GET', /^\/organizations\/(\d+)$/, (m) => find(db.organizations, m[1])],
   ['POST', /^\/organizations$/, (_m, _p, b) => {
     required(b, ['name'])
@@ -186,7 +186,7 @@ const routes: [string, RegExp, Handler][] = [
     db.organizations.splice(db.organizations.indexOf(org), 1)
   }],
 
-  ['GET', /^\/projects$/, (_m, p) => paginate(db.projects, { sort: 'name', ...p })],
+  ['GET', /^\/projects$/, (_m, p) => paginate(db.projects, { sort: '-created_at', ...p })],
   ['GET', /^\/projects\/(\d+)$/, (m) => find(db.projects, m[1])],
   ['POST', /^\/projects$/, (_m, _p, b) => {
     required(b, ['name', 'organization_id', 'timezone', 'monitoring_time'])
@@ -221,7 +221,7 @@ const routes: [string, RegExp, Handler][] = [
     return Object.assign(s, b)
   }],
 
-  ['GET', /^\/employees$/, (_m, p) => paginate(db.employees, { sort: 'full_name', ...p })],
+  ['GET', /^\/employees$/, (_m, p) => paginate(db.employees, { sort: '-created_at', ...p })],
   ['GET', /^\/employees\/(\d+)$/, (m) => find(db.employees, m[1])],
   ['POST', /^\/employees$/, (_m, _p, b) => {
     required(b, ['full_name', 'project_id'])
@@ -240,7 +240,7 @@ const routes: [string, RegExp, Handler][] = [
     db.employees.splice(db.employees.indexOf(e), 1)
   }],
 
-  ['GET', /^\/users$/, (_m, p) => paginate(db.users, { sort: 'full_name', ...p })],
+  ['GET', /^\/users$/, (_m, p) => paginate(db.users, { sort: '-created_at', ...p })],
   ['GET', /^\/users\/(\d+)$/, (m) => find(db.users, m[1])],
   ['POST', /^\/users$/, (_m, _p, b) => {
     required(b, ['full_name', 'email'])
@@ -260,7 +260,7 @@ const routes: [string, RegExp, Handler][] = [
 
   // email accounts
   ['GET', /^\/email-accounts\/provider-presets$/, () => db.presets],
-  ['GET', /^\/email-accounts$/, (_m, p) => paginate(db.emailAccounts, { sort: 'email_address', ...p })],
+  ['GET', /^\/email-accounts$/, (_m, p) => paginate(db.emailAccounts, { sort: '-created_at', ...p })],
   ['GET', /^\/email-accounts\/(\d+)$/, (m) => find(db.emailAccounts, m[1])],
   ['POST', /^\/email-accounts$/, (_m, _p, b: EmailAccountInput) => {
     required(b as never, ['email_address', 'project_id', 'employee_id'])

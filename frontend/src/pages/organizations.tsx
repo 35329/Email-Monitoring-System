@@ -74,7 +74,7 @@ function OrganizationDialog({ org, open, onOpenChange }: { org: Organization | n
 export function OrganizationsPage() {
   const { can } = useAuth()
   const qc = useQueryClient()
-  const { params, set } = useListParams({ sort: 'name' })
+  const { params, set } = useListParams({ sort: '-created_at' })
   const list = useQuery({ queryKey: ['organizations', params], queryFn: () => organizations.list(params) })
   const [editing, setEditing] = useState<Organization | null>(null)
   const [open, setOpen] = useState(false)

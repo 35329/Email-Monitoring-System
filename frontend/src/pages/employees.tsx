@@ -88,7 +88,7 @@ function EmployeeDialog({ employee, open, onOpenChange }: { employee: Employee |
 export function EmployeesPage() {
   const { can } = useAuth()
   const qc = useQueryClient()
-  const { params, set } = useListParams({ sort: 'full_name' })
+  const { params, set } = useListParams({ sort: '-created_at' })
   const list = useQuery({ queryKey: ['employees', params], queryFn: () => employees.list(params) })
   const projectOptions = useProjectOptions()
   const [editing, setEditing] = useState<Employee | null>(null)

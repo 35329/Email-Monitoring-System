@@ -11,6 +11,9 @@ final class ImapMailbox implements Mailbox
     /** @var string[]|null */
     private ?array $junk = null;
 
+    /** @var array<int, string>|null uid => reply headers of recent bounces, read once per session */
+    private ?array $bounceHeaders = null;
+
     /** @var array<string, int[]> folder => UIDs to remove at cleanUp() */
     private array $toDelete = [];
 
@@ -48,13 +51,21 @@ final class ImapMailbox implements Mailbox
             return null; // bounces are only read from the platform's own mailbox
         }
         $this->open('INBOX');
-        $uids = $this->client->searchText($testId);
-        if (! $uids) {
-            return null;
-        }
-        $this->toDelete['INBOX'] = array_merge($this->toDelete['INBOX'] ?? [], $uids);
+        // A bounce answers our message, so its headers name our Message-ID (see TestMessage).
+        // Searching the text alone missed a real Gmail bounce, so that is only the fallback.
+        $this->bounceHeaders ??= $this->client->recentBounceHeaders();
+        $uids = array_keys(array_filter($this->bounceHeaders, fn (string $h) => stripos($h, "<{$testId}@") !== false));
+        foreach ($uids ?: $this->client->searchText($testId) as $uid) {
+            $body = $this->client->peekText($uid);
+            if (preg_match('/^Action:\s*delayed\b/mi', $body)) {
+                continue; // "still trying": not a final answer
+            }
+            $this->toDelete['INBOX'] = array_merge($this->toDelete['INBOX'] ?? [], [$uid]);
 
-        return Bounce::parse($this->client->peekText($uids[0]));
+            return Bounce::parse($body);
+        }
+
+        return null;
     }
 
     public function cleanUp(): void

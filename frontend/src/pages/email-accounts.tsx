@@ -166,7 +166,7 @@ export function AccountsTable({ accounts, showProject = true }: { accounts: Emai
 
 export function EmailAccountsPage() {
   const { can } = useAuth()
-  const { params, set } = useListParams({ sort: 'email_address' })
+  const { params, set } = useListParams({ sort: '-created_at' })
   const list = useQuery({ queryKey: ['email-accounts', params], queryFn: () => emailAccounts.list(params) })
   const projectOptions = useProjectOptions()
 

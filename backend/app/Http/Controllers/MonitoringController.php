@@ -7,6 +7,7 @@ use App\Models\DeliveryEvent;
 use App\Models\MonitoringResult;
 use App\Models\MonitoringRun;
 use App\Models\Project;
+use App\Monitoring\RunSoon;
 use App\Monitoring\TestQueue;
 use App\Support\Access;
 use App\Support\ApiException;
@@ -28,9 +29,10 @@ class MonitoringController
         if (! $queued['existing']) {
             Audit::log($request, 'monitoring.run_queued', $project, ['run_id' => $queued['run']->id, 'accounts' => count($queued['job_ids'])]);
         }
+        RunSoon::start(); // also nudges a run that was already queued
         $message = $queued['existing']
             ? 'A run for this project is already queued or running.'
-            : count($queued['job_ids']).' accounts queued. They run at the next scheduler pass.'
+            : RunSoon::message(count($queued['job_ids']).' accounts\' tests')
                 .($queued['skipped'] ? " {$queued['skipped']} already had a test queued and are not repeated." : '');
 
         return response()->json(['run_id' => $queued['run']->id, 'job_ids' => $queued['job_ids'], 'message' => $message], $queued['existing'] ? 200 : 202);

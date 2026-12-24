@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Alerts\AlertMailer;
 use App\Alerts\Alerts;
+use App\Models\Diagnostic;
 use App\Models\Employee;
 use App\Models\Incident;
 use App\Models\MonitoringMailbox;
+use App\Models\MonitoringResult;
 use App\Models\MonitoringRun;
 use App\Models\NotificationLog;
 use App\Models\Project;
@@ -19,6 +21,7 @@ use App\Monitoring\Transport\MailTransport;
 use App\Monitoring\Worker;
 use App\Support\CredentialCipher;
 use Illuminate\Support\Facades\Mail;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Mime\Email;
 use Tests\Fakes\FakeMailTransport;
 use Tests\TestCase;
@@ -284,5 +287,36 @@ class AlertsTest extends TestCase
         $viewer = $this->member('viewer', null, $this->project);
         $this->actingAs($viewer)->getJson('/api/v1/notifications')->assertOk()->assertJsonPath('meta.total', 0);
         $this->actingAs($this->superAdmin())->getJson('/api/v1/notifications')->assertOk()->assertJsonPath('meta.total', 1);
+    }
+
+    /** The ways a mail server says "this mailbox is full". Dummy accounts, fake server replies. */
+    #[DataProvider('fullMailboxReplies')]
+    public function test_full_inbox_is_reported_and_alerted_as_mailbox_full(string $how, string $code, string $enhanced, string $text): void
+    {
+        $account = $this->account($this->project, ['email_address' => 'full.inbox@example.com']);
+        if ($how === 'refused') {
+            $this->mail->sendFailures['monitor@example.com'] = new Failure('SMTP', 'rcpt_to', 'smtp_reply', $code, $enhanced, "{$code} {$enhanced} {$text}");
+        } else {
+            $this->mail->bounce[$account->email_address] = "Status: {$enhanced}\nDiagnostic-Code: smtp; {$code} {$enhanced} {$text}";
+        }
+        $this->test([$account], 'incoming');
+
+        $result = MonitoringResult::where('email_account_id', $account->id)->latest('id')->firstOrFail();
+        $d = Diagnostic::findOrFail($result->incoming_diagnostic_id);
+        $this->assertSame(['FAILED', 'MAILBOX_FULL', 'HIGH', $code], [$result->incoming_status, $d->category, $d->severity, (string) $d->technical['smtp_response_code']]);
+
+        $this->alerts();
+        $this->assertSame('INCOMING_FAILED', Incident::firstOrFail()->type);
+        $this->assertCount(1, $this->sent());
+        $this->assertStringContainsString('cannot receive email', $this->sent()[0]->getSubject());
+    }
+
+    public static function fullMailboxReplies(): array
+    {
+        return [
+            'refused at once (552)' => ['refused', '552', '5.2.2', 'Mailbox full'],
+            'accepted, then bounced (552)' => ['bounced', '552', '5.2.2', 'Mailbox quota exceeded'],
+            'accepted, then bounced (550 5.2.2)' => ['bounced', '550', '5.2.2', 'mailbox is full'],
+        ];
     }
 }

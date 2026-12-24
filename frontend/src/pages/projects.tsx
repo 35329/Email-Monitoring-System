@@ -101,7 +101,7 @@ export function ProjectDialog({ project, open, onOpenChange }: { project: Projec
 
 export function ProjectsPage() {
   const { can } = useAuth()
-  const { params, set } = useListParams({ sort: 'name' })
+  const { params, set } = useListParams({ sort: '-created_at' })
   const list = useQuery({ queryKey: ['projects', params], queryFn: () => projects.list(params) })
   const orgOptions = useOrganizationOptions()
   const [editing, setEditing] = useState<Project | null>(null)

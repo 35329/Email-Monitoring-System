@@ -30,6 +30,15 @@ return [
         // One cron pass (php artisan ehm:tick) works at most this long. Keep it below the cron
         // interval and below the host's process time limit.
         'pass_seconds' => (int) env('EHM_PASS_SECONDS', 600),
+        // A manual test (Complete test, Test incoming/outgoing, Run now) starts a short pass right
+        // after the dashboard gets its answer, instead of waiting for the next cron pass. It shares
+        // the cron's lock, so the two never run at once. false = wait for cron, as before.
+        'run_tests_now' => (bool) env('EHM_RUN_TESTS_NOW', true),
+        'run_tests_now_seconds' => (int) env('EHM_RUN_TESTS_NOW_SECONDS', 60),
+        // true = leave the test emails (and bounces) in the platform's own monitoring mailbox, so
+        // you can see them there. false = remove them once found, so that mailbox stays tidy.
+        // Employee mailboxes are never changed either way.
+        'keep_test_messages' => (bool) env('EHM_KEEP_TEST_MESSAGES', true),
         // Re-check a DELAYED message for late arrival at most this often (one login each time).
         'late_check_minutes' => (int) env('EHM_LATE_CHECK_MINUTES', 15),
         // Pause between IMAP checks for messages still on their way.

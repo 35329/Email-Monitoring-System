@@ -67,11 +67,18 @@ echo "== Frontend (API $URL/api/v1, same origin)"
   cd "$ROOT/frontend"
   [ -d node_modules ] || npm ci --no-audit --no-fund
   # Same origin: the API is at /api/v1 of this domain. VITE_API_MODE is forced off (no demo data).
+  # Git Bash on Windows rewrites values that start with / into Windows paths ("/api/v1" became
+  # "C:/Program Files/Git/api/v1"). Turn that off here, and give vite a Windows-style output path.
+  export MSYS_NO_PATHCONV=1
+  OUT="$STAGE/site"; if command -v cygpath >/dev/null 2>&1; then OUT=$(cygpath -m "$OUT"); fi
   VITE_API_BASE_URL="/api/v1" VITE_API_MODE="" npx tsc -b
-  VITE_API_BASE_URL="/api/v1" VITE_API_MODE="" npx vite build --outDir "$STAGE/site" --emptyOutDir
+  VITE_API_BASE_URL="/api/v1" VITE_API_MODE="" npx vite build --outDir "$OUT" --emptyOutDir
 )
 if grep -rqsE 'api\.example\.com|VITE_API_MODE' "$STAGE/site/assets"; then
   echo "The build points at a placeholder API: check frontend/.env.production.local"; exit 1
+fi
+if grep -rqsE '[A-Za-z]:/[^"]*/api/v1' "$STAGE/site/assets"; then
+  echo "The dashboard calls a Windows folder instead of /api/v1 (path rewritten by the shell)"; exit 1
 fi
 cp "$SD/htaccess" "$STAGE/site/.htaccess"
 cp "$SD/ehm-api.php" "$STAGE/site/ehm-api.php"
