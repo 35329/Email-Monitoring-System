@@ -178,7 +178,8 @@ the pilot passes.
 3. **Organization and project.** Create them, then open *Notifications* for the project. Add
    recipients and choose the alert types.
 4. **Pilot account.** Add test mailbox B as an email account, then click **Run test**.
-5. Within about 15 minutes (the next cron pass), the account should show **Healthy**:
+5. The test starts at once. Within a few minutes (or at the next cron pass, if the email is slow),
+   the account should show **Healthy**:
    - sending passes when the message was found in the monitoring mailbox;
    - receiving passes when it was found in mailbox B.
 6. Run `$PHP ~/ehm/backend/artisan ehm:doctor` again. Every line should be OK.

@@ -11,7 +11,7 @@ and the API share one address, e.g. `https://emailmonitoring.example.com`:
                       └─ ehm-install.php              one-time installer (deleted at the end)
                     ~/ehm/backend/                    Laravel API + engine, OUTSIDE the web root
                       └─ .env                         settings and keys (never reachable from the web)
- cron every 15 min: php ~/ehm/backend/artisan ehm:tick
+ cron (every minute, or every 15): PHP 8.3+ runs ~/ehm/backend/artisan ehm:tick
 ```
 
 Once it is live, [production.md](production.md) covers running it: sign-in from any device,
@@ -101,18 +101,19 @@ Open the address from `INSTALL.txt`:
   /opt/cpanel/ea-php83/root/usr/bin/php /home/CPUSER/ehm/backend/artisan ehm:tick >> /home/CPUSER/ehm/backend/storage/logs/cron.log 2>&1
   ```
 
-- **Hostinger:** *Advanced* > *Cron Jobs* > *Custom*, every 15 minutes (`*/15 * * * *`):
+- **Hostinger:** *Advanced* > *Cron Jobs* > *Custom*, every minute (`* * * * *`), all on one line:
 
   ```
-  /usr/bin/php /home/u123456789/ehm/backend/artisan ehm:tick >> /home/u123456789/ehm/backend/storage/logs/cron.log 2>&1
+  /opt/alt/php84/usr/bin/php -d display_errors=1 /home/u123456789/domains/example.com/ehm/backend/artisan ehm:tick --seconds=50 2>&1
   ```
 
-The plain `php` command can be an older PHP version. If `cron.log` reports an old version, use
-the PHP 8.3 command-line path that your host documents. After 15 minutes, *Settings* in the
-dashboard shows the last monitoring pass.
+Use your own path to `ehm/backend`, and always the full path of PHP 8.3 or newer: plain `php` or
+`/usr/bin/php` can be an older version than the website uses, and then no pass runs. If the
+installer shows a different PHP path for Hostinger, use the one above.
 
-If your host allows cron every minute, you can set `EHM_CRON_INTERVAL_MINUTES=1` and
-`EHM_PASS_SECONDS=50` in `.env` and run the cron every minute (backend/README.md, "How often").
+Set `EHM_CRON_INTERVAL_MINUTES` in `.env` to match the cron (1 or 15). After the next cron run,
+*Settings* in the dashboard shows the last monitoring pass. If it doesn't, see
+[production.md, section 4](production.md#4-the-scheduler-cron).
 
 ## 6. Sign in and first setup
 
